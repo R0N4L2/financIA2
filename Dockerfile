@@ -43,7 +43,9 @@ COPY tests ./tests
 ENV FINANCIA2_HOME=/build \
     PYTHONUNBUFFERED=1 \
     TZ=UTC
-CMD ["python", "-m", "pytest", "-q"]
+# The Claude Code harness test measures CLAUDE.md/.claude/scripts, which never enter the image
+# (.dockerignore); it runs in the normal CI jobs instead.
+CMD ["python", "-m", "pytest", "-q", "--ignore=tests/test_harness_budget.py"]
 
 # ---------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
