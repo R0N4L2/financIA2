@@ -35,7 +35,8 @@ function Test-PythonCandidate([string[]]$Command) {
     $exe = $Command[0]
     $prefix = @()
     if ($Command.Length -gt 1) { $prefix = $Command[1..($Command.Length - 1)] }
-    $check = 'import sys; ok = sys.version_info[:2] in ((3,11),(3,12)) and sys.maxsize > 2**32; print(sys.executable if ok else ""); sys.exit(0 if ok else 1)'
+    # Sin comillas dobles: Windows PowerShell 5.1 las elimina al pasar argumentos a programas nativos.
+    $check = 'import sys; ok = sys.version_info[:2] in ((3,11),(3,12)) and sys.maxsize > 2**32; print(sys.executable); sys.exit(0 if ok else 1)'
     try {
         $out = & $exe @prefix -c $check 2>$null
         if ($LASTEXITCODE -eq 0 -and $out) { return ($out | Select-Object -First 1).Trim() }
