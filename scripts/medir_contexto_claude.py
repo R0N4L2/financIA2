@@ -20,7 +20,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 CHARS_POR_TOKEN = 3.5
 
 # Presupuestos: si se superan, los tests fallan (ver tests/test_harness_budget.py).
-PRESUPUESTO_SIEMPRE_TOKENS = 1600
+PRESUPUESTO_SIEMPRE_TOKENS = 1300
 PRESUPUESTO_DESCRIPCION_CHARS = 250
 PRESUPUESTO_SKILL_TOKENS = 1600
 

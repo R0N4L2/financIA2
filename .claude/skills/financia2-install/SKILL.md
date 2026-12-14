@@ -1,6 +1,6 @@
 ---
 name: financia2-install
-description: Instalar, preparar, actualizar dependencias o verificar FinancIA2 en un equipo y generar el informe de instalación.
+description: Instalar, actualizar o verificar FinancIA2 y generar el informe de instalación.
 ---
 
 # Instalador autónomo de FinancIA2

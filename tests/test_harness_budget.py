@@ -38,3 +38,9 @@ def test_settings_bloquea_lecturas_pesadas_y_secretos():
     for regla in ["Read(/.env)", "Read(/.venv/**/*)", "Read(/data/lake/**/*)", "Read(**/*.parquet)",
                   "Read(**/*.duckdb)"]:
         assert regla in deny, regla
+
+
+def test_skill_quant_mantiene_controles_de_multiple_testing():
+    texto = (RAIZ / ".claude" / "skills" / "quant-research" / "SKILL.md").read_text(encoding="utf-8")
+    for regla in ["holdout", "DSR", "Benjamini-Hochberg", "embargo", "nunca se baja"]:
+        assert regla in texto, regla
