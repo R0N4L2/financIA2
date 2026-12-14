@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 import polars as pl
 
+from financia2.quant.accel import NUMBA_AVAILABLE, njit
 from financia2.quant.indicators import log_return, realized_vol
 from financia2.quant.ml.features import causal_features, forward_up_label, training_indices
 
@@ -58,15 +60,19 @@ def _standardizer(x_train: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     return lambda x: np.clip((x - mean) / std, -Z_CLIP, Z_CLIP)
 
 
-def rolling_fit_predict(
-    frame: pl.DataFrame, horizon: int, fit: FitFn, *, refit_every: int = REFIT_EVERY,
-    window: int = TRAIN_WINDOW, embargo: int = EMBARGO, min_train: int = MIN_TRAIN,
-) -> np.ndarray:
-    """Walk through the series refitting at fixed points; return P(up) per row (NaN = no model)."""
+_FIT_ERRORS = (np.linalg.LinAlgError, ValueError, FloatingPointError)
+
+
+def _fit_jobs(
+    frame: pl.DataFrame, horizon: int, *, refit_every: int, window: int, embargo: int, min_train: int,
+) -> tuple[int, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]]:
+    """Independent refit tasks ``(seg, x_train_scaled, y_train, x_seg_scaled)`` of the fixed calendar.
+
+    Each task only holds rows <= its own fit time, so tasks can run in any order or process."""
     x, valid = causal_features(frame)
     y = forward_up_label(frame.get_column("close").to_numpy(), horizon)
     n = frame.height
-    prob = np.full(n, np.nan)
+    jobs = []
     for fit_at in range(0, n, refit_every):
         idx = training_indices(fit_at, horizon, embargo, window, valid)
         if len(idx) < min_train:
@@ -77,13 +83,45 @@ def rolling_fit_predict(
             continue
         scale = _standardizer(x[idx])
         try:
-            predict = fit(scale(x[idx]), y[idx])
-            if predict is None:
-                continue
-            p = np.asarray(predict(scale(x[seg])), dtype=np.float64)
-        except (np.linalg.LinAlgError, ValueError, FloatingPointError):
+            jobs.append((seg, scale(x[idx]), y[idx], scale(x[seg])))
+        except _FIT_ERRORS:
             continue
-        prob[seg] = np.where(np.isfinite(p), np.clip(p, 0.0, 1.0), np.nan)
+    return n, jobs
+
+
+def _run_job(fit: FitFn, job: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]) -> np.ndarray | None:
+    """Fit on one training window and predict its segment; ``None`` = no model (row stays flat)."""
+    _, x_train, y_train, x_seg = job
+    try:
+        predict = fit(x_train, y_train)
+        if predict is None:
+            return None
+        return np.asarray(predict(x_seg), dtype=np.float64)
+    except _FIT_ERRORS:
+        return None
+
+
+def rolling_fit_predict(
+    frame: pl.DataFrame, horizon: int, fit: FitFn, *, refit_every: int = REFIT_EVERY,
+    window: int = TRAIN_WINDOW, embargo: int = EMBARGO, min_train: int = MIN_TRAIN,
+    parallel: bool = False,
+) -> np.ndarray:
+    """Walk through the series refitting at fixed points; return P(up) per row (NaN = no model).
+
+    ``parallel=True`` runs the refits in the shared process pool (:mod:`financia2.quant.parallel`);
+    ``fit`` must then be a module-level function. Results are identical either way."""
+    n, jobs = _fit_jobs(frame, horizon, refit_every=refit_every, window=window, embargo=embargo,
+                        min_train=min_train)
+    if parallel:
+        from financia2.quant.parallel import ordered_map
+
+        preds = ordered_map(partial(_run_job, fit), jobs)
+    else:
+        preds = [_run_job(fit, job) for job in jobs]
+    prob = np.full(n, np.nan)
+    for (seg, *_), p in zip(jobs, preds, strict=True):
+        if p is not None:
+            prob[seg] = np.where(np.isfinite(p), np.clip(p, 0.0, 1.0), np.nan)
     return prob
 
 
@@ -131,23 +169,29 @@ GBM_PARAMS = dict(
 )
 
 
-def ml_gbm(frame: pl.DataFrame, horizon: int) -> np.ndarray:
-    """Shallow, heavily regularized HistGradientBoosting classifier (needs the "research" extra)."""
+def _gbm_fit(x: np.ndarray, y: np.ndarray):
+    """Module-level (picklable) fit used by :func:`ml_gbm`, sequentially or in worker processes."""
     from sklearn.ensemble import HistGradientBoostingClassifier  # lazy: optional dependency
-    from threadpoolctl import threadpool_limits  # installed with scikit-learn
 
-    def fit(x: np.ndarray, y: np.ndarray):
-        if np.unique(y).size < 2:
-            rate = float(y.mean())
-            return lambda z: np.full(len(z), rate)
-        model = HistGradientBoostingClassifier(**GBM_PARAMS).fit(x, y.astype(np.int64))
-        col = int(np.flatnonzero(model.classes_ == 1)[0])
-        return lambda z: model.predict_proba(z)[:, col]
+    if np.unique(y).size < 2:
+        rate = float(y.mean())
+        return lambda z: np.full(len(z), rate)
+    model = HistGradientBoostingClassifier(**GBM_PARAMS).fit(x, y.astype(np.int64))
+    col = int(np.flatnonzero(model.classes_ == 1)[0])
+    return lambda z: model.predict_proba(z)[:, col]
+
+
+def ml_gbm(frame: pl.DataFrame, horizon: int) -> np.ndarray:
+    """Shallow, heavily regularized HistGradientBoosting classifier (needs the "ml" extra).
+
+    The ~60 to 250 refits are independent and scikit-learn holds the GIL, so they run in the
+    shared process pool (one OpenMP thread per worker); the result is identical to the loop."""
+    from threadpoolctl import threadpool_limits  # installed with scikit-learn
 
     # ~1000 x 11 rows: one OpenMP thread is as fast and avoids oversubscription when the
     # walk-forward or other tasks share the CPU (CLAUDE.md: conservative resource limits).
     with threadpool_limits(limits=1, user_api="openmp"):
-        prob = rolling_fit_predict(frame, horizon, fit)
+        prob = rolling_fit_predict(frame, horizon, _gbm_fit, parallel=True)
     return prob_to_exposure(prob, PREDICTIVE_EDGE_SCALE)
 
 
@@ -235,6 +279,84 @@ def _backward_kernel(rows: list[list[float]], scale: list[float], trans: list[li
     return beta
 
 
+@njit
+def _forward_array(b: np.ndarray, trans: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compiled twin of :func:`_forward_kernel` (same operations, same order: bit-identical)."""
+    n, k = b.shape
+    alpha = np.empty((n, k))
+    scale = np.empty(n)
+    prev = np.empty(k)
+    cur = np.empty(k)
+    for j in range(k):
+        prev[j] = 1.0 / k
+    for t in range(n):
+        for j in range(k):
+            acc = prev[0] * trans[0, j]
+            for i in range(1, k):
+                acc += prev[i] * trans[i, j]
+            cur[j] = b[t, j] * acc
+        c = cur[0]
+        for j in range(1, k):
+            c += cur[j]
+        if c == 0.0:
+            c = 1e-300
+        for j in range(k):
+            prev[j] = cur[j] / c
+            alpha[t, j] = prev[j]
+        scale[t] = c
+    return alpha, scale
+
+
+@njit
+def _backward_array(b: np.ndarray, scale: np.ndarray, trans: np.ndarray) -> np.ndarray:
+    """Compiled twin of :func:`_backward_kernel` (bit-identical)."""
+    n, k = b.shape
+    beta = np.empty((n, k))
+    nxt = np.ones(k)
+    w = np.empty(k)
+    for j in range(k):
+        beta[n - 1, j] = 1.0
+    for t in range(n - 2, -1, -1):
+        c = scale[t + 1]
+        for j in range(k):
+            w[j] = b[t + 1, j] * nxt[j]
+        for i in range(k):
+            acc = trans[i, 0] * w[0]
+            for j in range(1, k):
+                acc += trans[i, j] * w[j]
+            beta[t, i] = acc / c
+        for i in range(k):
+            nxt[i] = beta[t, i]
+    return beta
+
+
+# The compiled twins reproduce the unrolled K = 2 and K = 3 branches exactly (plain left-to-right
+# float sums). The generic K > 3 Python branch uses built-in ``sum``, which since Python 3.12 is
+# compensated (Neumaier), so those sizes keep the Python kernel. The registry only uses K = 2, 3.
+_COMPILED_MAX_STATES = 3
+
+
+def _use_compiled(k: int) -> bool:
+    return NUMBA_AVAILABLE and k <= _COMPILED_MAX_STATES
+
+
+def forward_filter(b: np.ndarray, trans: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Scaled forward recursion; compiled when Numba is installed, exact Python otherwise."""
+    if _use_compiled(len(trans)):
+        return _forward_array(np.ascontiguousarray(b, dtype=np.float64),
+                              np.ascontiguousarray(trans, dtype=np.float64))
+    alpha, scale = _forward_kernel(b.tolist(), trans.tolist())
+    return np.asarray(alpha), np.asarray(scale)
+
+
+def backward_pass(b: np.ndarray, scale: np.ndarray, trans: np.ndarray) -> np.ndarray:
+    if _use_compiled(len(trans)):
+        return _backward_array(np.ascontiguousarray(b, dtype=np.float64),
+                               np.ascontiguousarray(scale, dtype=np.float64),
+                               np.ascontiguousarray(trans, dtype=np.float64))
+    return np.asarray(_backward_kernel(b.tolist(), scale.tolist(), trans.tolist()))
+
+
 class GaussianHMM:
     """Minimal full-covariance Gaussian HMM; ``filter`` is forward-only (never smoothing)."""
 
@@ -269,11 +391,10 @@ class GaussianHMM:
     def filter(self, obs: np.ndarray, emission: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Forward filter: P(state_t | obs_0..t) and scaling constants. Uniform initial state."""
         b = self._emission(obs) if emission is None else emission
-        alpha, scale = _forward_kernel(b.tolist(), self.trans.tolist())
-        return np.asarray(alpha), np.asarray(scale)
+        return forward_filter(b, self.trans)
 
     def _backward(self, b: np.ndarray, scale: np.ndarray) -> np.ndarray:
-        return np.asarray(_backward_kernel(b.tolist(), scale.tolist(), self.trans.tolist()))
+        return backward_pass(b, scale, self.trans)
 
     def fit(self, obs: np.ndarray, n_iter: int, tol: float = HMM_TOL) -> GaussianHMM:
         """Baum-Welch (EM) on the training window only. Smoothing here is in-sample, never used to trade."""

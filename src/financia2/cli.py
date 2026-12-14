@@ -42,13 +42,16 @@ def doctor() -> None:
     print("[bold]FinancIA2 system check[/bold]")
     print(f"Project: {settings['project']['name']}")
     print(f"Mode: {settings['trading']['mode']} (real={settings['trading']['real_trading_enabled']})")
-    for package in ("duckdb", "polars", "numpy", "ccxt", "yfinance", "langgraph", "vectorbt"):
+    for package in ("duckdb", "polars", "numpy", "numba", "sklearn", "ccxt", "yfinance", "langgraph", "vectorbt"):
         available = find_spec(package) is not None
         print(f"{'[green]OK[/green]' if available else '[yellow]OPTIONAL/MISSING[/yellow]'} {package}")
     data_root = Path(settings["storage"]["root"])
     data_root.mkdir(parents=True, exist_ok=True)
     total, used, free = shutil.disk_usage(data_root)
     print(f"Disk free at data root: {free / (1024**3):.1f} GiB")
+    from financia2.quant import accel, parallel
+
+    print(f"Acceleration: {accel.backend()}; research process pool: {parallel.configured_workers()} worker(s)")
     print("[yellow]No API keys are tested and no trading connection is opened.[/yellow]")
 
 
@@ -108,6 +111,9 @@ def senales(
     as_json: bool = typer.Option(False, "--json", help="Imprimir el informe completo en JSON"),
 ) -> None:
     """Genera señales COMPRAR/VENDER validadas con walk-forward (solo modo paper)."""
+    from financia2.quant import parallel
+
+    parallel.enable()  # CLI entry point is guarded by __main__: safe for spawn workers
     import json
 
     from financia2 import jobs
@@ -240,6 +246,9 @@ def estudio(
     max_velas: int = typer.Option(0, help="Usar solo las últimas N velas (0 = toda la historia)"),
 ) -> None:
     """Estudio de investigación: todas las familias de estrategias en todos los símbolos (solo lectura)."""
+    from financia2.quant import parallel
+
+    parallel.enable()
     import json
 
     import polars as pl
