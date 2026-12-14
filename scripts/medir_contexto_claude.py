@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -72,6 +73,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", action="store_true", help="salida en JSON")
     args = parser.parse_args()
+    # La consola de Windows (cp1252) no puede imprimir «≈»: forzar UTF-8 en la salida.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     r = medir()
     if args.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))

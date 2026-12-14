@@ -64,3 +64,14 @@ def test_skills_del_agente_mantienen_las_reglas_de_seguridad():
         assert paso in ejecucion, paso
     posiciones = [ejecucion.index(p) for p in pasos[:4]]
     assert posiciones == sorted(posiciones), "el protocolo debe ir en orden: status → check → order → log"
+
+
+def test_prompts_de_los_jurados_llm_acotados():
+    """Cada jurado con Claude recibe un prompt de sistema corto y estable (sin fechas ni datos variables)."""
+    from financia2.jury.jurors import DEFAULT_JURORS
+    from financia2.jury.llm import system_prompt
+
+    for cls in DEFAULT_JURORS:
+        texto = system_prompt(cls())
+        assert medir.estimar_tokens(texto) <= 400, cls.name
+        assert system_prompt(cls()) == texto, cls.name  # determinista: no rompe una futura caché

@@ -1,6 +1,6 @@
 ---
 name: quant-research
-description: Diseñar o revisar backtests, señales y experimentos cuantitativos sin sesgos.
+description: Diseñar o revisar backtests, señales y experimentos sin sesgos.
 ---
 
 # Quant Research
