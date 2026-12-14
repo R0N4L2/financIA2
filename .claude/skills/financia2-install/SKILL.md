@@ -57,7 +57,7 @@ Si la RAM es inferior a 8 GB o el disco tiene menos de 8 GB libres, detener desc
 9. Ejecutar `doctor`, `validate-config`, tests y pruebas de humo.
 10. Registrar instalación.
 
-En Windows, utilizar `scripts/install_windows.ps1`. Invocarlo desde Claude Code con PowerShell. No cambiar ExecutionPolicy global: usar únicamente un bypass limitado al proceso si fuera necesario y permitido por el usuario. En macOS/Linux, preparar y ejecutar un equivalente específico del sistema con el mismo nivel de seguridad; no transferir al usuario comandos técnicos.
+En Windows, utilizar `scripts/install_windows.ps1`. Invocarlo desde Claude Code con `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows.ps1 -NonInteractive` (añadir `-AllowPythonInstall` solo si el usuario autorizó instalar Python 3.11 de usuario vía winget; `-InstallAgents` y `-InstallResearchExtras` solo bajo demanda). El usuario también puede hacer doble clic en `INSTALAR_FINANCIA2.bat`. No cambiar ExecutionPolicy global: usar únicamente un bypass limitado al proceso si fuera necesario y permitido por el usuario. En macOS/Linux, preparar y ejecutar un equivalente específico del sistema con el mismo nivel de seguridad; no transferir al usuario comandos técnicos.
 
 ## Fase D — Componentes opcionales
 

@@ -52,7 +52,7 @@ No se descargan por defecto modelos, históricos de diez años ni datasets grand
 
 ## Windows
 
-Claude Code debe usar `scripts/install_windows.ps1`, que instala únicamente dependencias Python dentro de `.venv`, inicializa el entorno y corre verificaciones. El script no instala software global, no necesita administrador y no activa trading real.
+Claude Code debe usar `scripts/install_windows.ps1`, que instala únicamente dependencias Python dentro de `.venv`, inicializa el entorno y corre verificaciones. El script no instala software global, no necesita administrador y no activa trading real. El usuario puede lanzarlo con doble clic en `INSTALAR_FINANCIA2.bat`. Si falta Python, pregunta antes de instalar Python 3.11 solo para el usuario actual con winget; con `-NonInteractive` nunca instala Python salvo que se pase `-AllowPythonInstall`.
 
 Si Python 3.11/3.12 x64 no está disponible, Claude Code debe pedir autorización para instalarlo desde fuente confiable. No debe intentar cambiar ExecutionPolicy de manera permanente.
 
