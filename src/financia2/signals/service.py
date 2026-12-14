@@ -235,6 +235,11 @@ def build_signal(
         report["status"] = "SOLO INFORMATIVA"
         report["suggested_fraction"] = 0.0
         report["validation"]["failures"].append("Datos desactualizados")
+    # Jury of decision agents: independent jurors vote; it can only keep or reduce the size. The
+    # deterministic Risk Engine still validates every paper order afterwards.
+    from financia2.jury import apply_jury
+
+    apply_jury(report, settings, now=now)
     return SignalReport(report)
 
 
@@ -263,6 +268,9 @@ def persist_signal(report: SignalReport, store: DuckDBStore, lake: MedallionLake
                       | {"signal_id": signal_id, "report_json": json.dumps(r, default=str)}]),
         dataset="signals", partition=r["symbol"].replace("/", "-"),
     )
+    from financia2.jury.audit import persist_jury
+
+    persist_jury(r, signal_id, store)
     return signal_id
 
 
