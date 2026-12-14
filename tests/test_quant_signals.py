@@ -59,6 +59,8 @@ def test_indicators_are_causal():
 @pytest.mark.parametrize("name", list(STRATEGIES))
 def test_strategies_have_no_lookahead(name):
     spec = STRATEGIES[name]
+    if spec.optional_module:
+        pytest.importorskip(spec.optional_module)
     frame = with_reference(synthetic_ohlcv(1200))
     changed = _perturb_after(frame, 950)
     for params in spec.candidates():
@@ -104,7 +106,7 @@ def test_walk_forward_holdout_is_untouched():
     assert [f["selected"] for f in a.folds] == [f["selected"] for f in b.folds]
     assert a.oos == b.oos
     assert a.selected_for_holdout == b.selected_for_holdout
-    assert a.n_trials == sum(1 for s in STRATEGIES.values() if not s.requires for _ in s.candidates())
+    assert a.n_trials == sum(1 for s in STRATEGIES.values() if s.available(frame) for _ in s.candidates())
     assert "cross_asset_riskoff" not in a.universe  # needs a reference market
     assert 1 <= a.effective_trials <= a.n_trials
 
@@ -241,8 +243,9 @@ def test_walk_forward_counts_every_registered_strategy_as_a_trial():
     kwargs = dict(bars_per_year=365, costs=CostModel(), train_bars=600, test_bars=100)
     narrow = run_walk_forward(frame, strategies=["tsmom"], **kwargs)
     assert narrow.universe == ["tsmom"]
-    assert narrow.n_trials == sum(1 for s in STRATEGIES.values() for _ in s.candidates())
-    assert narrow.effective_trials >= len(STRATEGIES) + EXTRA_SELECTION_PROCEDURES
+    available = [s for s in STRATEGIES.values() if s.available(frame)]
+    assert narrow.n_trials == sum(1 for s in available for _ in s.candidates())
+    assert narrow.effective_trials >= len(available) + EXTRA_SELECTION_PROCEDURES
     default = run_walk_forward(frame, **kwargs)
     assert set(default.universe) == set(UNIVERSES[DEFAULT_UNIVERSE])
     assert default.oos_returns.size == default.oos_span[1] - default.oos_span[0]
