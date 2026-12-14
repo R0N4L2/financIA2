@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import timezone
+import xml.etree.ElementTree as ET
+from datetime import UTC
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
-import xml.etree.ElementTree as ET
 
 import httpx
 
@@ -28,7 +28,7 @@ class GoogleNewsRSSProvider:
         for item in root.findall(".//item")[:limit]:
             published_raw = item.findtext("pubDate") or ""
             try:
-                published = parsedate_to_datetime(published_raw).astimezone(timezone.utc).isoformat()
+                published = parsedate_to_datetime(published_raw).astimezone(UTC).isoformat()
             except (TypeError, ValueError, OverflowError):
                 published = None
             results.append({

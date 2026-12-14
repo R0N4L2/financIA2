@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Mapping
+from collections.abc import Mapping
 
-from financia2.risk.engine import OrderIntent, RiskContext, RiskEngine, Decision
+from financia2.risk.engine import Decision, OrderIntent, RiskContext, RiskEngine
 from financia2.storage.duckdb_store import DuckDBStore
 
 
@@ -79,7 +79,7 @@ class PaperBroker:
                 conn.execute(
                     """INSERT INTO trading.paper_balances(account_id, asset, quantity)
                        VALUES (?, ?, ?) ON CONFLICT(account_id, asset) DO UPDATE SET
-                       quantity=excluded.quantity, updated_at=current_timestamp""",
+                       quantity=excluded.quantity, updated_at=now()""",
                     [self.account_id, asset, quantity],
                 )
             conn.execute(

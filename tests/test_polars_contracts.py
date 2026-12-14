@@ -1,4 +1,5 @@
 import pytest
+
 pl = pytest.importorskip("polars")
 from financia2.data.contracts import validate_ohlcv
 

@@ -24,7 +24,7 @@
     "pyproject_toml": "valid",
     "json_files": "valid",
     "python_syntax": "valid",
-    "pytest": "8 passed, 3 skipped (DuckDB x2 and Polars x1 absent in build environment)",
+    "pytest": "11 passed, 0 skipped (Python 3.11, duckdb 1.5, polars 1.44); CI en ubuntu y windows",
     "windows_installer": "not executed; requires Windows host"
   }
 }
