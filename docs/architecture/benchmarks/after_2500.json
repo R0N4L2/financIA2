@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "polars": "1.44.2",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "cpu_count": 4,
+    "bars": 2500,
+    "repeat": 3,
+    "backend": "numba 0.68.1",
+    "workers": 2,
+    "sklearn": true,
+    "timestamp_utc": "2026-12-14T19:39:41.444621+00:00"
+  },
+  "stages": {
+    "preparar_y_validar": {
+      "median_s": 0.0019015459999991435,
+      "min_s": 0.001624839999976757,
+      "runs": 3
+    },
+    "walk_forward_robust": {
+      "median_s": 0.8955253610000113,
+      "min_s": 0.857480387999999,
+      "runs": 3
+    },
+    "riesgo_bootstrap": {
+      "median_s": 0.26603709300002265,
+      "min_s": 0.2444601900000407,
+      "runs": 3
+    },
+    "riesgo_mcmc": {
+      "median_s": 0.3144643530000053,
+      "min_s": 0.30698562899999615,
+      "runs": 3
+    },
+    "senal_completa": {
+      "median_s": 1.5582943190000265,
+      "min_s": 1.5528902549999657,
+      "runs": 3
+    },
+    "estudio_4_universos": {
+      "median_s": 1.7984082290000174,
+      "min_s": 1.7984082290000174,
+      "runs": 1
+    },
+    "familia:ema_cross": {
+      "median_s": 0.0035978019999447497,
+      "min_s": 0.0034041979999983596,
+      "runs": 3
+    },
+    "familia:donchian_breakout": {
+      "median_s": 0.001578257999995003,
+      "min_s": 0.0014994630000160214,
+      "runs": 3
+    },
+    "familia:rsi_reversion": {
+      "median_s": 0.014714796000021124,
+      "min_s": 0.013807600999996339,
+      "runs": 3
+    },
+    "familia:tsmom": {
+      "median_s": 0.0017227469999738787,
+      "min_s": 0.001476670999977614,
+      "runs": 3
+    },
+    "familia:trend_ensemble": {
+      "median_s": 0.0007984200000237252,
+      "min_s": 0.0007089260000157083,
+      "runs": 3
+    },
+    "familia:vol_managed_trend": {
+      "median_s": 0.004698762000032275,
+      "min_s": 0.0044310540000083165,
+      "runs": 3
+    },
+    "familia:vol_managed_hold": {
+      "median_s": 0.0015756360000409586,
+      "min_s": 0.0015520439999932023,
+      "runs": 3
+    },
+    "familia:regime_trend": {
+      "median_s": 0.007101841999997305,
+      "min_s": 0.0069193580000046495,
+      "runs": 3
+    },
+    "familia:cross_asset_riskoff": {
+      "median_s": 0.0024982550000345327,
+      "min_s": 0.0024537280000345163,
+      "runs": 3
+    },
+    "familia:ml_logistic": {
+      "median_s": 0.029340422000018407,
+      "min_s": 0.02859424400003263,
+      "runs": 3
+    },
+    "familia:ml_gbm": {
+      "median_s": 0.5900313520000395,
+      "min_s": 0.5778484370000001,
+      "runs": 3
+    },
+    "familia:hmm_regime": {
+      "median_s": 0.186898106000001,
+      "min_s": 0.18391953899998725,
+      "runs": 3
+    },
+    "familia:bayes_trend": {
+      "median_s": 0.0012453880000293793,
+      "min_s": 0.0011329380000120182,
+      "runs": 3
+    }
+  }
+}

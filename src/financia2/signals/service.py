@@ -151,7 +151,8 @@ def build_signal(
     )
 
     live = result.live_candidate
-    bias = np.clip(np.asarray(live.spec.bias(data, live.params), dtype=np.float64), -1.0, 1.0)
+    raw_bias = live.bias if live.bias is not None else live.spec.bias(data, live.params)  # no recompute
+    bias = np.clip(np.asarray(raw_bias, dtype=np.float64), -1.0, 1.0)
     now_bias, prev_bias = float(bias[-1]), float(bias[-2])
     action = ACTIONS[(prev_bias > 0, now_bias > 0)]
     # Target exposure in [0, 1] (long-only). Timing rules give 0/1; managed families give steps.

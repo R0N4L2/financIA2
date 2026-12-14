@@ -149,12 +149,15 @@ def run_study(
                                  "start": str(frame["timestamp"][0]), "end": str(frame["timestamp"][-1]),
                                  "reference": ref_symbol if REFERENCE_COLUMN in frame.columns else None,
                                  "universes": {}}
+        shared = None  # the candidate registry does not depend on the universe: build it once
         try:
             for universe in universes:
                 result = run_walk_forward(
                     frame, bars_per_year=bpy, costs=costs, train_bars=train_bars, test_bars=test_bars,
                     holdout_fraction=holdout_fraction, strategies=UNIVERSES[universe], criteria=criteria,
+                    precomputed=shared,
                 )
+                shared = result.registry
                 entry["universes"][universe] = _summary_row(result)
                 if universe == FIXED_TABLE_UNIVERSE:
                     entry["fixed_candidates"] = fixed_candidates_table(result, bpy)
