@@ -79,6 +79,17 @@ class DuckDBStore:
             """CREATE TABLE IF NOT EXISTS agents.memory (
                 memory_id VARCHAR PRIMARY KEY, memory_type VARCHAR NOT NULL, agent_name VARCHAR,
                 content VARCHAR NOT NULL, metadata_json JSON, created_at TIMESTAMPTZ DEFAULT current_timestamp)""",
+            """CREATE TABLE IF NOT EXISTS agents.jury_verdicts (
+                verdict_id VARCHAR PRIMARY KEY, signal_id VARCHAR NOT NULL, symbol VARCHAR, timeframe VARCHAR,
+                bar_timestamp TIMESTAMPTZ, action VARCHAR, backend VARCHAR NOT NULL, verdict VARCHAR NOT NULL,
+                score DOUBLE, voters INTEGER, multiplier DOUBLE, fraction_before DOUBLE, fraction_after DOUBLE,
+                veto_by VARCHAR, context_tokens INTEGER, jury_json JSON NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT current_timestamp)""",
+            """CREATE TABLE IF NOT EXISTS agents.jury_votes (
+                vote_id VARCHAR PRIMARY KEY, verdict_id VARCHAR NOT NULL, juror VARCHAR NOT NULL, backend VARCHAR,
+                stance VARCHAR NOT NULL, confidence DOUBLE, weight DOUBLE, veto_right BOOLEAN, rationale VARCHAR,
+                evidence_json JSON, context_tokens INTEGER, context_chars INTEGER, latency_ms DOUBLE,
+                outcome VARCHAR, error VARCHAR, created_at TIMESTAMPTZ DEFAULT current_timestamp)""",
             """CREATE TABLE IF NOT EXISTS observability.events (
                 event_id VARCHAR PRIMARY KEY, correlation_id VARCHAR, event_type VARCHAR NOT NULL,
                 component VARCHAR, payload_json JSON, created_at TIMESTAMPTZ DEFAULT current_timestamp)""",
@@ -88,6 +99,7 @@ class DuckDBStore:
                 self._conn.execute(statement)
             self._conn.execute("INSERT OR IGNORE INTO meta.schema_migrations(version) VALUES ('0001_initial')")
             self._conn.execute("INSERT OR IGNORE INTO meta.schema_migrations(version) VALUES ('0002_signals')")
+            self._conn.execute("INSERT OR IGNORE INTO meta.schema_migrations(version) VALUES ('0003_jury')")
 
     @contextmanager
     def transaction(self) -> Iterator[duckdb.DuckDBPyConnection]:

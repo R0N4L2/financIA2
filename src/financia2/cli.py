@@ -80,6 +80,35 @@ def _print_signal(report: dict) -> None:
           f"{v.get('effective_trials', '?')} efectivas): {'—' if dsr is None else f'{dsr:.2f}'}")
     for failure in v["failures"]:
         print(f"  [yellow]• No validada: {failure}[/yellow]")
+    _print_jury(report.get("jury"))
+
+
+_STANCE_ES = {"A_FAVOR": "[green]a favor[/green]", "EN_CONTRA": "[red]en contra[/red]",
+              "ABSTENCION": "[dim]se abstiene[/dim]"}
+
+
+def _print_jury(jury: dict | None) -> None:
+    from rich.markup import escape
+
+    if not isinstance(jury, dict):
+        return
+    color = {"APRUEBA": "green", "REDUCE": "yellow"}.get(jury.get("verdict"), "red")
+    if jury.get("verdict") == "NO_APLICA":
+        color = "cyan"
+    how = "con IA (Claude)" if jury.get("backend") == "claude" else "por reglas, sin IA"
+    print(f"  Jurado ({how}): [bold {color}]{jury.get('verdict')}[/bold {color}]"
+          f" · {escape(str(jury.get('verdict_text', '')))}")
+    if jury.get("applies"):
+        print(f"  Tamaño tras el jurado: {jury.get('fraction_before_jury', 0):.1%} → "
+              f"{jury.get('fraction_after_jury', 0):.1%} del capital")
+    for vote in jury.get("votes") or []:
+        print(f"    · {escape(str(vote.get('title')))}: {_STANCE_ES.get(vote.get('stance'), vote.get('stance'))} "
+              f"({vote.get('confidence', 0):.0%}) — {escape(str(vote.get('rationale', '')))}")
+    ctx = jury.get("context") or {}
+    print(f"  [dim]Contexto del jurado: {ctx.get('total_tokens')} tokens "
+          f"(máx. {ctx.get('max_tokens_per_juror')} por jurado)[/dim]")
+    if jury.get("note"):
+        print(f"  [dim]{escape(jury['note'])}[/dim]")
 
 
 SYMBOLS_HELP = "Ej.: BTC/USDT SPY. Vacío = FINANCIA2_SIMBOLOS o la watchlist de settings.yaml"

@@ -45,6 +45,10 @@ Se reporta además el DSR con N bruto (sin corregir por correlación) como refer
 
 Solo si la señal está VALIDADA: riesgo del 1 % del capital con stop a 2 ATR, limitado por `risk.max_position_fraction`, multiplicado por la **exposición objetivo** de la estrategia (0–100 %, en pasos de 25 %) y limitado además por el **riesgo de cola**: la pérdida esperada en el peor 1 % de los días (CVaR 99 % a 1 día) de la posición no puede superar `risk.max_position_cvar_fraction` (0,5 % del capital). El CVaR se estima con bootstrap estacionario por bloques y con un modelo Student-t bayesiano ajustado por MCMC (se usa el más conservador). El informe incluye la sección `risk` con VaR/CVaR a 1 y 10 días, intervalos de confianza de Sharpe, CAGR y caída máxima, y los diagnósticos del MCMC (R-hat, ESS). La orden, si se envía al Paper Broker, pasa igualmente por el Risk Engine, que aplica el mismo límite de CVaR cuando recibe la estimación (`cvar_99_1d`).
 
+## Jurado de decisión
+
+Después del tamaño sugerido, cinco jurados independientes (tendencia, estadístico, riesgo, régimen y abogado del diablo) votan sobre la señal. Su veredicto (APRUEBA, REDUCE, RECHAZA, VETO, SIN_QUORUM o NO_APLICA) **solo puede mantener o reducir** `suggested_fraction`; el tamaño anterior queda en `jury.fraction_before_jury`. Por defecto son reglas deterministas (sin IA, sin Internet); Claude es opcional y solo con autorización explícita. Detalle: `docs/architecture/JURADO.md`.
+
 ## Limitaciones conocidas
 
 - Solo spot largo/plano (exposición 0–100 %); sin opciones reales ni cortos.
