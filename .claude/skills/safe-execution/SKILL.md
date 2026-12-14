@@ -1,6 +1,6 @@
 ---
 name: safe-execution
-description: Protocolo obligatorio para órdenes paper/testnet con financia2 broker y risk.
+description: Protocolo obligatorio antes de cualquier orden paper/testnet.
 ---
 
 # Ejecución segura (solo paper/testnet)

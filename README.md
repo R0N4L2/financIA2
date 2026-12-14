@@ -79,7 +79,7 @@ FinancIA2 está diseñado para que **Claude Code realice la instalación complet
 
 La skill `.claude/skills/financia2-install/SKILL.md` contiene el procedimiento automatizado. El prompt reutilizable está en `prompts/00_INSTALACION_AUTONOMA.md`. Para reparación y mantenimiento se incluyen otros prompts en esa misma carpeta.
 
-`CLAUDE.md` contiene solo las reglas permanentes para que cada sesión de Claude Code gaste poco contexto (≈ 1.150 tokens). Para medirlo: `python scripts/medir_contexto_claude.py`; criterios en `docs/operations/CONTEXTO_CLAUDE.md`.
+`CLAUDE.md` contiene solo las reglas permanentes para que cada sesión de Claude Code gaste poco contexto (≈ 1.200 tokens). Para medirlo: `python scripts/medir_contexto_claude.py`; criterios en `docs/operations/CONTEXTO_CLAUDE.md`.
 
 ### Requisito previo: Claude Code
 

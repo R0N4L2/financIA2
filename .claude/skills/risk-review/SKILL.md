@@ -1,14 +1,15 @@
 ---
 name: risk-review
-description: Revisar Risk Engine, controles pre-trade y paper broker.
+description: Revisar Risk Engine, límites, jurado y controles pre-trade.
 ---
 
 # Risk Review
 
-- Probar cantidad cero, negativa, NaN e infinita; precio inválido; símbolo inválido.
-- Verificar notional, caja, posición, exposición, pérdidas diarias, spread y frescura de precios.
-- Incluir comisiones y slippage en fills simulados.
-- Usar idempotency keys y persistencia transaccional.
-- El Risk Engine es determinista y no usa LLM.
-- Los agentes no acceden a claves de broker ni tienen herramientas de trading real.
-- Cualquier cambio de límites requiere revisión y tests explícitos.
+Límites vigentes: `financia2 risk limits`. Código: `src/financia2/risk/`, `src/financia2/ops/gate.py`, `src/financia2/jury/`.
+
+- Probar cantidad cero, negativa, NaN e infinita; precio y símbolo inválidos.
+- Verificar notional, caja, posición, exposición, pérdida diaria, CVaR de la posición, spread y frescura del precio.
+- Comisiones y slippage en fills simulados; idempotency keys y persistencia transaccional.
+- Risk Engine determinista, sin LLM. El jurado solo puede mantener o reducir el tamaño; nunca bloquea una venta que reduce riesgo.
+- Los agentes no ven claves de broker ni tienen herramientas de trading real; `LIVE_TRADING` sigue bloqueado.
+- Cambiar un límite exige revisión y tests explícitos; nunca para aprobar una orden concreta.

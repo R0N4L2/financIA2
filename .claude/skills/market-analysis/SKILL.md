@@ -1,6 +1,6 @@
 ---
 name: market-analysis
-description: Analizar mercado con financia2 market (JSON compacto); nunca leer Parquet/CSV crudos.
+description: Analizar mercado con `financia2 market` (JSON compacto, sin leer Parquet).
 ---
 
 # Análisis de mercado con poco contexto
