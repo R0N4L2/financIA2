@@ -71,8 +71,15 @@ def emit(payload: Any) -> None:
     if len(text) > MAX_OUTPUT_CHARS:
         text = dumps({"ok": False, "error": "OUTPUT_TOO_LARGE", "chars": len(text),
                       "hint": "Reduce --limit o filtra con SQL"})
-    sys.stdout.write(text + "\n")
-    sys.stdout.flush()
+    # Siempre UTF-8, también en la consola de Windows (cp1252), para que nunca falle por un acento.
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        sys.stdout.flush()
+        buffer.write((text + "\n").encode("utf-8"))
+        buffer.flush()
+    else:  # p. ej. un StringIO en tests
+        sys.stdout.write(text + "\n")
+        sys.stdout.flush()
 
 
 class ToolError(Exception):
