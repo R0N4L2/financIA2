@@ -1,4 +1,5 @@
 .env
+.claude/settings.local.json
 .venv/
 __pycache__/
 *.py[cod]
@@ -23,3 +24,4 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.egg-info/
+.env.contenedores

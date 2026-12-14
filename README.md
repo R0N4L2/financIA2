@@ -79,6 +79,8 @@ FinancIA2 está diseñado para que **Claude Code realice la instalación complet
 
 La skill `.claude/skills/financia2-install/SKILL.md` contiene el procedimiento automatizado. El prompt reutilizable está en `prompts/00_INSTALACION_AUTONOMA.md`. Para reparación y mantenimiento se incluyen otros prompts en esa misma carpeta.
 
+`CLAUDE.md` contiene solo las reglas permanentes para que cada sesión de Claude Code gaste poco contexto (≈ 1.150 tokens). Para medirlo: `python scripts/medir_contexto_claude.py`; criterios en `docs/operations/CONTEXTO_CLAUDE.md`.
+
 ### Requisito previo: Claude Code
 
 Claude Code debe estar instalado e iniciado para que pueda actuar como instalador. Si falta, es una herramienta independiente y Claude Code no puede autoarrancarse desde una instalación inexistente. Usa el canal oficial de Anthropic y autoriza su instalación si hace falta. El archivo `INICIAR_CLAUDE_CODE.bat` intenta iniciar el CLI cuando ya está instalado.
@@ -88,6 +90,10 @@ Claude Code debe estar instalado e iniciado para que pueda actuar como instalado
 El script `scripts/install_windows.ps1` es ejecutado por Claude Code; no está pensado para que el usuario tenga que entenderlo. También puede lanzarse con doble clic en `INSTALAR_FINANCIA2.bat`. Instala los extras ligeros (`providers`, `dev`; `agents` y `research` solo con `-InstallAgents`/`-InstallResearchExtras`) dentro de `.venv`, inicializa la base, valida la configuración y ejecuta tests. No instala software global, no cambia políticas del sistema, no descarga modelos, no trae históricos extensos y no habilita trading real.
 
 Si falta Python 3.11/3.12 x64 o espacio suficiente, el script se detiene sin borrar datos. Claude Code debe explicar el bloqueo y pedir la autorización necesaria antes de continuar.
+
+### Alternativa: contenedores (Kiri o Docker)
+
+Opcional y para entornos más técnicos; el instalador de doble clic sigue siendo el camino por defecto. El `Dockerfile` y `compose.yaml` funcionan con [Kiri](https://github.com/libracoder/kiri) (alternativa ligera a Docker Desktop, sobre WSL 2) o con Docker. Servicios: `ingesta` (datos públicos al Data Lake), `senales` (sin red; único que abre DuckDB) y `dashboard` (solo en `http://127.0.0.1:8050`). Instalar Kiri/WSL 2 es software del sistema y requiere tu autorización. CI prueba con Docker Engine en Linux; Kiri aún no se ha verificado en Windows. Guía completa: [`docs/operations/CONTENEDORES.md`](docs/operations/CONTENEDORES.md); decisión: [`docs/decisions/ADR-0003-contenedores.md`](docs/decisions/ADR-0003-contenedores.md).
 
 ## 5. Variables de entorno
 

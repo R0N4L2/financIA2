@@ -1,6 +1,6 @@
 # Prompt de inicio — instalación autónoma de FinancIA2
 
-Lee primero `CLAUDE.md`, `docs/operations/INSTALL_FOR_NON_TECHNICAL_USERS.md` y la skill `.claude/skills/financia2-install/SKILL.md`.
+Usa la skill `financia2-install` (las reglas de `CLAUDE.md` ya están cargadas).
 
 Quiero que instales y dejes operativo FinancIA2 en este computador. No tengo por qué conocer Python, PowerShell, Git, CUDA, DuckDB ni configuración de modelos. Actúa como instalador y administrador técnico autónomo: inspecciona el equipo, detecta compatibilidad, elige el perfil de recursos adecuado, instala dependencias aisladas, inicializa almacenamiento, configura el modo paper, ejecuta pruebas y repara errores que puedas resolver.
 

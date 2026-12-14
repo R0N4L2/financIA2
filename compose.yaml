@@ -1,0 +1,151 @@
+# FinancIA2 en contenedores (solo paper trading, solo datos públicos).
+#
+# Probado para Docker Engine/Compose y pensado para Kiri
+# (github.com/libracoder/kiri, alternativa ligera a Docker Desktop sobre WSL 2).
+# Por compatibilidad: anclas YAML en lugar de "extends" y solo opciones
+# estándar de HostConfig.
+#
+# Uso:
+#   cp .env.contenedores.example .env.contenedores   (opcional, para personalizar)
+#   docker compose --env-file .env.contenedores up -d --build
+#   (con Kiri, el mismo comando sustituyendo "docker" por el CLI de Kiri)
+#
+# Servicios:
+#   ingesta        descarga OHLCV públicos cada N minutos (necesita Internet).
+#   senales        calcula señales y el dashboard SIN red (solo lee el Data Lake).
+#   dashboard      sirve el HTML en http://127.0.0.1:8050 (solo este equipo).
+#   investigacion  perfil "investigacion": imagen con extras de research, sin red.
+#   investigacion-gpu  perfil "gpu": ver advertencia más abajo.
+#
+# No se monta ningún .env: los datos públicos no necesitan secretos y el modo
+# de trading real no existe en esta configuración.
+
+name: financia2
+
+x-financia2: &financia2
+  build: &financia2-build
+    context: .
+    target: runtime
+    args:
+      EXTRAS: ${FINANCIA2_EXTRAS:-providers}
+  image: financia2:local
+  init: true
+  read_only: true
+  restart: unless-stopped
+  tmpfs:
+    - /tmp
+    - /app/logs:mode=1777,size=64m
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+x-entorno: &entorno
+  FINANCIA2_SIMBOLOS: ${FINANCIA2_SIMBOLOS:-BTC/USDT ETH/USDT SPY}
+  FINANCIA2_EXCHANGE: ${FINANCIA2_EXCHANGE:-}
+  FINANCIA2_INTERVALO_MINUTOS: ${FINANCIA2_INTERVALO_MINUTOS:-360}
+
+services:
+  ingesta:
+    <<: *financia2
+    command: ["ciclo", "ingesta"]
+    environment: *entorno
+    volumes:
+      - ./config:/app/config:ro
+      - financia2-lake:/app/data/lake
+      - financia2-runtime:/app/data/runtime
+    mem_limit: 1g
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "financia2", "ciclo-estado", "ingesta"]
+      interval: 5m
+      timeout: 30s
+      retries: 3
+      start_period: 2m
+
+  senales:
+    <<: *financia2
+    command: ["ciclo", "senales", "--salida-dashboard", "/app/data/web/index.html"]
+    # Sin red: solo lee el Data Lake que escribe "ingesta".
+    network_mode: none
+    environment: *entorno
+    volumes:
+      - ./config:/app/config:ro
+      - financia2-lake:/app/data/lake
+      - financia2-runtime:/app/data/runtime
+      - financia2-web:/app/data/web
+    mem_limit: 4g
+    cpus: 4
+    healthcheck:
+      test: ["CMD", "financia2", "ciclo-estado", "senales"]
+      interval: 5m
+      timeout: 30s
+      retries: 3
+      start_period: 2m
+
+  dashboard:
+    <<: *financia2
+    command: ["servir-dashboard", "--directorio", "/app/data/web", "--host", "0.0.0.0", "--puerto", "8050"]
+    # Publicado SOLO en localhost: no accesible desde otros equipos de la red.
+    ports:
+      - "127.0.0.1:${FINANCIA2_PUERTO_DASHBOARD:-8050}:8050"
+    volumes:
+      - ./config:/app/config:ro
+      - financia2-web:/app/data/web:ro
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8050/', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  investigacion:
+    <<: *financia2
+    profiles: ["investigacion"]
+    build:
+      <<: *financia2-build
+      args:
+        EXTRAS: providers,research
+    image: financia2:investigacion
+    network_mode: none
+    restart: "no"
+    command: ["doctor"]
+    volumes:
+      - ./config:/app/config:ro
+      - financia2-lake:/app/data/lake:ro
+      - financia2-runtime:/app/data/runtime
+
+  # ADVERTENCIA GPU: requiere Docker Engine o Docker Desktop con NVIDIA
+  # Container Toolkit. Kiri NO tiene soporte de GPU documentado: con Kiri,
+  # ejecuta los modelos GPU de forma nativa con el instalador de Windows
+  # (scripts/install_windows.ps1) y usa los contenedores solo para CPU.
+  investigacion-gpu:
+    <<: *financia2
+    profiles: ["gpu"]
+    build:
+      <<: *financia2-build
+      args:
+        EXTRAS: providers,research
+    image: financia2:investigacion
+    network_mode: none
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command: ["nvidia-smi && financia2 doctor"]
+    volumes:
+      - ./config:/app/config:ro
+      - financia2-lake:/app/data/lake:ro
+      - financia2-runtime:/app/data/runtime
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  financia2-lake:
+  financia2-runtime:
+  financia2-web:
