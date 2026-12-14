@@ -36,6 +36,13 @@ _METRIC_ROWS = (
     ("Operaciones", "trades", "int"),
     ("PSR (prob. Sharpe > 0)", "psr", "pct"),
 )
+_VERDICT_CLASS = {"APRUEBA": "ok", "REDUCE": "warn-pill", "RECHAZA": "sell", "VETO": "sell",
+                  "SIN_QUORUM": "info", "NO_APLICA": "info"}
+_STANCE_TEXT = {"A_FAVOR": "A favor", "EN_CONTRA": "En contra", "ABSTENCION": "Se abstiene"}
+_STANCE_CLASS = {"A_FAVOR": "buy", "EN_CONTRA": "sell", "ABSTENCION": "none"}
+_OUTCOME_TEXT = {"error": "falló; voto neutro", "timeout": "tardó demasiado; voto neutro",
+                 "contexto_excedido": "contexto demasiado grande; voto neutro",
+                 "respaldo_reglas": "la IA no respondió; se usaron reglas"}
 _METRIC_COLUMNS = (
     ("oos", "Fuera de muestra"),
     ("oos_benchmark", "Comprar y mantener"),
@@ -253,6 +260,65 @@ def _metrics_table(validation: Mapping[str, Any]) -> str:
             f'</thead><tbody>{"".join(rows)}</tbody></table></div>')
 
 
+def _jury_section(jury: Mapping[str, Any], idx: int) -> str:
+    """Veredicto del jurado de agentes de decisión (solo lectura, nunca lanza excepciones)."""
+    verdict = str(jury.get("verdict") or "")
+    v_cls = _VERDICT_CLASS.get(verdict, "info")
+    votes = [v for v in _list(jury.get("votes")) if isinstance(v, Mapping)]
+    stances = [str(v.get("stance") or "") for v in votes]
+    n_for, n_against = stances.count("A_FAVOR"), stances.count("EN_CONTRA")
+    n_abs = len(stances) - n_for - n_against
+    tally = (f"{_fmt_int(n_for)} a favor · {_fmt_int(n_against)} en contra · "
+             f"{_fmt_int(n_abs)} {'abstención' if n_abs == 1 else 'abstenciones'}")
+    how = "con IA (Claude)" if str(jury.get("backend") or "") == "claude" else "por reglas (sin IA)"
+
+    lines = [f'<p class="small">Votación {_e(how)}: {_e(tally)}.</p>']
+    if jury.get("applies") is True:
+        lines.append(f'<p class="small">Tamaño: {_fmt_pct(jury.get("fraction_before_jury"))} → '
+                     f'{_fmt_pct(jury.get("fraction_after_jury"))} del capital.</p>')
+    veto_by = jury.get("veto_by")
+    if veto_by:
+        title = next((v.get("title") for v in votes if v.get("juror") == veto_by and v.get("title")), veto_by)
+        lines.append(f'<p class="small"><strong>Veto de:</strong> {_e(title)}.</p>')
+    if jury.get("note"):
+        lines.append(f'<p class="muted small">Nota: {_e(jury.get("note"))}</p>')
+
+    if votes:
+        rows = []
+        for v in votes:
+            stance = str(v.get("stance") or "")
+            veto = ' <span class="muted">(veto)</span>' if v.get("veto_right") is True else ""
+            outcome = _OUTCOME_TEXT.get(str(v.get("outcome") or ""))
+            extra = f' <span class="muted small">({_e(outcome)})</span>' if outcome else ""
+            rows.append(
+                f'<tr><th scope="row">{_e(v.get("title") or v.get("juror"))}{veto}</th>'
+                f"<td><span class='pill {_STANCE_CLASS.get(stance, 'none')}'>"
+                f"{_e(_STANCE_TEXT.get(stance, stance or None))}</span></td>"
+                f"<td class='num'>{_fmt_pct(v.get('confidence'), digits=0)}</td>"
+                f'<td class="why">{_e(v.get("rationale"))}{extra}</td></tr>')
+        table = ('<div class="table-wrap"><table class="jury-votes"><thead><tr><th scope="col">Jurado</th>'
+                 '<th scope="col">Voto</th><th scope="col" class="num">Confianza</th><th scope="col">Motivo</th>'
+                 f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+    else:
+        table = '<p class="empty">El jurado no registró votos.</p>'
+
+    ctx = _mapping(jury.get("context"))
+    context = (f'<p class="muted small">Contexto usado: {_fmt_int(ctx.get("total_tokens"))} tokens en total '
+               f'(máx. {_fmt_int(ctx.get("max_tokens_per_juror"))} por jurado, presupuesto '
+               f'{_fmt_int(ctx.get("budget_tokens_per_juror"))}).</p>')
+    return f"""
+  <section class="jury" aria-labelledby="senal-{idx}-jurado">
+    <h4 id="senal-{idx}-jurado">Jurado de decisión <span class="pill {v_cls}">Jurado: {_e(verdict or None)}</span></h4>
+    <p>{_e(jury.get("verdict_text"))}</p>
+    {"".join(lines)}
+    <details class="more">
+      <summary>Votos del jurado</summary>
+      {table}
+    </details>
+    {context}
+  </section>"""
+
+
 def _signal_card(sig: Mapping[str, Any], idx: int) -> str:
     action = str(sig.get("action") or "")
     status = str(sig.get("status") or "")
@@ -305,6 +371,9 @@ def _signal_card(sig: Mapping[str, Any], idx: int) -> str:
                f'Combinaciones probadas: {_fmt_int(val.get("n_trials"))}; Sharpe deflactado (prob.): '
                f'{_fmt_pct(val.get("deflated_sharpe_oos"))}.</p>')
 
+    jury = sig.get("jury")
+    jury_html = _jury_section(jury, idx) if isinstance(jury, Mapping) else ""
+
     return f"""
 <article class="card" id="senal-{idx}" aria-labelledby="senal-{idx}-h">
   <header class="card-head">
@@ -336,6 +405,7 @@ def _signal_card(sig: Mapping[str, Any], idx: int) -> str:
     {_metrics_table(val)}
     {quality}
   </details>
+  {jury_html}
   {fail_html}
 </article>"""
 
@@ -462,6 +532,10 @@ thead th{color:var(--muted);font-weight:600;font-size:.8rem}
 .metrics td,.num{text-align:right}
 .failures{margin-top:12px;border-left:4px solid var(--sell);padding:2px 12px}
 .failures ul{margin:4px 0;padding-left:20px}
+.jury{margin-top:14px;border-left:4px solid var(--border);padding:2px 12px}
+.jury h4{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.jury p{margin:4px 0}
+.warn-pill{background:var(--warn-bg);color:var(--warn)}
+.jury-votes td.why{white-space:normal;min-width:220px}
 .two-col{display:grid;grid-template-columns:1fr 2fr;gap:20px}
 section>.two-col>div{background:var(--surface);border:1px solid var(--border);border-radius:12px;
 padding:14px;min-width:0}
@@ -489,6 +563,9 @@ def render_html(data: dict) -> str:
         (n_buy, "Comprar"),
         (n_sell, "Vender"),
     ]
+    juries = [_mapping(s.get("jury")) for s in signals if isinstance(s.get("jury"), Mapping)]
+    if juries:
+        tiles.append((sum(1 for j in juries if j.get("verdict") == "APRUEBA"), "Aprobadas por el jurado"))
     tiles_html = "".join(f'<div class="tile"><span class="n">{_fmt_int(n)}</span><span class="l">{_e(label)}</span>'
                          f"</div>" for n, label in tiles)
 

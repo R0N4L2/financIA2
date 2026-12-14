@@ -111,7 +111,7 @@ def test_overrides_can_only_tighten(tmp_path):
 
 
 def test_yaml_off_is_parsed_as_off(tmp_path):
-    assert AgentConfig.from_settings(_settings(tmp_path, jury=False)).jury == "off"
+    assert AgentConfig.from_settings(_settings(tmp_path, order_jury=False)).jury == "off"
 
 
 # --- evaluación ------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ class Jury:
 def test_jury_hook_can_only_veto(tmp_path, store, mode, provider, approved, reason, monkeypatch):
     monkeypatch.setattr(jury, "load_provider", lambda: None)
     _signal(store)
-    ev = _gate(tmp_path, store, provider=provider, jury=mode).evaluate("crypto", "BTC/USDT", "buy", notional=100)
+    ev = _gate(tmp_path, store, provider=provider, order_jury=mode).evaluate("crypto", "BTC/USDT", "buy", notional=100)
     assert ev.approved is approved
     if reason:
         assert ev.reasons == [reason]
@@ -245,7 +245,7 @@ def test_jury_hook_can_only_veto(tmp_path, store, mode, provider, approved, reas
 def test_jury_not_consulted_when_risk_rejects_or_on_sells(tmp_path, store):
     j = Jury(True)
     gate = _gate(tmp_path, store, FakeBroker(positions=[Position("BTC/USDT", 1.0, 100.0)]), provider=j,
-                 jury="required")
+                 order_jury="required")
     assert not gate.evaluate("crypto", "BTC/USDT", "buy", notional=100).approved  # sin señal
     assert gate.evaluate("crypto", "BTC/USDT", "sell", qty=1).approved
     assert j.calls == 0
@@ -389,3 +389,17 @@ def test_cli_risk_and_broker_commands(tmp_path, monkeypatch):
                                              "--notional", "10"])
     assert r.exit_code == 2 and json.loads(r.stdout) | {} and json.loads(r.stdout)["reason"] == "LIVE_BLOCKED"
     assert len(r.stdout.strip().splitlines()) == 1
+
+
+def test_signal_jury_veto_is_named(tmp_path, store):
+    """El jurado de financia2.jury deja el tamaño en 0 al guardar la señal: el gate nombra su veredicto."""
+    report = {"risk": {"cvar_99_1d_used": 0.05}, "jury": {"verdict": "VETO", "fraction_after_jury": 0.0}}
+    bar = NOW - timedelta(hours=1)
+    store.execute(
+        """INSERT INTO quant.signals (signal_id, symbol, asset_class, timeframe, bar_timestamp, action, direction,
+           strategy, validated, suggested_fraction, report_json)
+           VALUES ('v1', 'BTC/USDT', 'crypto', '1d', ?, 'COMPRAR', 'x', 's', true, 0.0, ?)""",
+        [bar, json.dumps(report)])
+    ev = _gate(tmp_path, store).evaluate("crypto", "BTC/USDT", "buy", notional=100)
+    assert ev.reasons[:2] == ["SIGNAL_ZERO_SIZE", "SIGNAL_JURY_VETO"]
+    assert ev.compact()["signal"]["jury"] == "VETO"

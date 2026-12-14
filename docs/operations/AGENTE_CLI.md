@@ -1,7 +1,7 @@
 # Herramientas del agente: `financia2 market | broker | risk`
 
 Todo es **paper/testnet**. Cada comando imprime una sola línea de JSON (errores: `{"ok":false,"error":...}`,
-código de salida 1; rechazo de riesgo: código 2). Decisiones de diseño: `docs/decisions/ADR-0004-herramientas-agente.md`.
+código de salida 1; rechazo de riesgo: código 2). Decisiones de diseño: `docs/decisions/ADR-0005-herramientas-agente.md`.
 
 ## Datos (solo lectura)
 

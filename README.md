@@ -126,6 +126,10 @@ El proyecto no fija una versión concreta de Qwen o Kronos: el modelo disponible
 - **FinRL / FinRL-X:** fase posterior, después de tener un simulador realista con costes, restricciones y validación temporal.
 - **Backtrader:** excluido inicialmente para evitar duplicar LEAN.
 
+### Jurado de agentes de decisión
+
+Cada señal pasa por un jurado de cinco especialistas (tendencia, estadístico, riesgo, régimen y abogado del diablo) que votan con justificación. El jurado solo puede mantener o reducir el tamaño sugerido, el Risk Engine conserva la última palabra y todos los votos quedan auditados en DuckDB y NDJSON. Por defecto funciona con reglas, sin IA ni Internet; Claude es opcional. Ver `docs/architecture/JURADO.md`.
+
 ## 8. Seguridad y modo de operación
 
 `trading.mode` permanece en `paper`. El paquete no expone una ruta funcional de ejecución real. Paper trading valida cantidad, precio, balance y límites, y persiste órdenes y balances en DuckDB. El caller debe proporcionar equity y gross exposure mark-to-market; no se estima el valor del portafolio sumando cantidades de activos distintos.
@@ -151,6 +155,7 @@ El usuario puede pedirle a Claude Code, en lenguaje natural:
 - “Descarga los últimos datos públicos de BTC y SPY y actualiza el Data Lake”.
 - “Ejecuta el backtest de esta estrategia en modo paper”.
 - “Explícame por qué el Risk Engine rechazó esta orden”.
+- “¿Por qué el jurado vetó la señal de BTC?”.
 - “Repara el problema y vuelve a ejecutar las pruebas”.
 
 Claude Code debe realizar las tareas técnicas dentro de los permisos concedidos. Si necesita una autorización adicional, explica una acción cada vez. Nunca pide al usuario copiar errores, modificar código o ejecutar comandos que pueda ejecutar el propio agente.

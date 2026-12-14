@@ -1,0 +1,428 @@
+{
+ "symbol": "BTC/USDT",
+ "asset_class": "crypto",
+ "timeframe": "1d",
+ "bar_timestamp": "2022-12-05 00:00:00+00:00",
+ "valid_for": "apertura de la próxima vela",
+ "action": "NO OPERAR",
+ "direction": "PUT (bajista)",
+ "target_exposure": 0.0,
+ "previous_exposure": 0.0,
+ "strategy_universe": "robust",
+ "status": "SOLO INFORMATIVA",
+ "strategy": "tsmom(lookback=126)",
+ "strategy_label": "Momentum de serie temporal",
+ "close": 34.084596,
+ "stop_price": 31.838811,
+ "suggested_fraction": 0.0,
+ "risk": {
+  "strategy_oos": {
+   "method": "bootstrap",
+   "n_obs": 840,
+   "bars_per_year": 365,
+   "seed": 20240607,
+   "cvar_99_1d_for_sizing": 0.04139,
+   "cvar_source": "bootstrap_point",
+   "warnings": [],
+   "bootstrap": {
+    "available": true,
+    "n_obs": 840,
+    "n_boot": 2000,
+    "seed": 20240607,
+    "horizon_bars": 10,
+    "mean_block": 46.665,
+    "block_length_detail": {
+     "returns": 1.785,
+     "abs_returns": 46.665,
+     "mean_block": 46.665
+    },
+    "metrics": {
+     "sharpe": {
+      "point": 0.300988,
+      "p05": -1.072955,
+      "p50": 0.297263,
+      "p95": 1.574572
+     },
+     "cagr": {
+      "point": 0.045413,
+      "p05": -0.23785,
+      "p50": 0.044058,
+      "p95": 0.488528
+     },
+     "max_drawdown": {
+      "point": 0.307603,
+      "p05": 0.216838,
+      "p50": 0.367807,
+      "p95": 0.579824
+     },
+     "prob_sharpe_positive": 0.6345
+    },
+    "tail_risk": {
+     "var_95_1d": {
+      "point": 0.024288,
+      "p05": 0.018179,
+      "p50": 0.024288,
+      "p95": 0.027226
+     },
+     "cvar_95_1d": {
+      "point": 0.031611,
+      "p05": 0.027155,
+      "p50": 0.03146,
+      "p95": 0.034277
+     },
+     "var_95_10d": {
+      "point": 0.06719,
+      "p05": 0.052733,
+      "p50": 0.069555,
+      "p95": 0.089158
+     },
+     "cvar_95_10d": {
+      "point": 0.100254,
+      "p05": 0.073412,
+      "p50": 0.098328,
+      "p95": 0.121262
+     },
+     "var_99_1d": {
+      "point": 0.035788,
+      "p05": 0.032669,
+      "p50": 0.035788,
+      "p95": 0.040629
+     },
+     "cvar_99_1d": {
+      "point": 0.04139,
+      "p05": 0.03701,
+      "p50": 0.041199,
+      "p95": 0.044773
+     },
+     "var_99_10d": {
+      "point": 0.126726,
+      "p05": 0.081217,
+      "p50": 0.116853,
+      "p95": 0.147458
+     },
+     "cvar_99_10d": {
+      "point": 0.146997,
+      "p05": 0.090025,
+      "p50": 0.14016,
+      "p95": 0.164784
+     }
+    },
+    "method": "stationary bootstrap (Politis-Romano 1994), block length Politis-White 2004/PPW 2009"
+   },
+   "caveats": [
+    "El bootstrap supone estacionariedad por bloques; cambios de régimen no observados no están cubiertos.",
+    "El modelo Student-t con filtro EWMA es una simplificación (sin asimetría, lambda fijo).",
+    "VaR/CVaR son estimaciones estadísticas, no garantías de pérdida máxima."
+   ]
+  },
+  "asset": {
+   "method": "both",
+   "n_obs": 1799,
+   "bars_per_year": 365,
+   "seed": 20240607,
+   "cvar_99_1d_for_sizing": 0.065093,
+   "cvar_source": "mcmc_posterior_p95",
+   "warnings": [],
+   "bootstrap": {
+    "available": true,
+    "n_obs": 1799,
+    "n_boot": 2000,
+    "seed": 20240607,
+    "horizon_bars": 10,
+    "mean_block": 1.752,
+    "block_length_detail": {
+     "returns": 1.752,
+     "abs_returns": 1.0,
+     "mean_block": 1.752
+    },
+    "metrics": {
+     "sharpe": {
+      "point": -0.390408,
+      "p05": -1.120134,
+      "p50": -0.384068,
+      "p95": 0.328312
+     },
+     "cagr": {
+      "point": -0.196377,
+      "p05": -0.391669,
+      "p50": -0.193973,
+      "p95": 0.053802
+     },
+     "max_drawdown": {
+      "point": 0.788628,
+      "p05": 0.528957,
+      "p50": 0.788176,
+      "p95": 0.934952
+     },
+     "prob_sharpe_positive": 0.188
+    },
+    "tail_risk": {
+     "var_95_1d": {
+      "point": 0.032722,
+      "p05": 0.0307,
+      "p50": 0.032722,
+      "p95": 0.033854
+     },
+     "cvar_95_1d": {
+      "point": 0.039712,
+      "p05": 0.038128,
+      "p50": 0.039677,
+      "p95": 0.041291
+     },
+     "var_95_10d": {
+      "point": 0.110638,
+      "p05": 0.092913,
+      "p50": 0.102964,
+      "p95": 0.114292
+     },
+     "cvar_95_10d": {
+      "point": 0.130356,
+      "p05": 0.11281,
+      "p50": 0.12467,
+      "p95": 0.138156
+     },
+     "var_99_1d": {
+      "point": 0.043775,
+      "p05": 0.042021,
+      "p50": 0.043775,
+      "p95": 0.046822
+     },
+     "cvar_99_1d": {
+      "point": 0.049144,
+      "p05": 0.046361,
+      "p50": 0.048948,
+      "p95": 0.052001
+     },
+     "var_99_10d": {
+      "point": 0.141212,
+      "p05": 0.125059,
+      "p50": 0.139126,
+      "p95": 0.156623
+     },
+     "cvar_99_10d": {
+      "point": 0.155728,
+      "p05": 0.137029,
+      "p50": 0.154097,
+      "p95": 0.175129
+     }
+    },
+    "method": "stationary bootstrap (Politis-Romano 1994), block length Politis-White 2004/PPW 2009"
+   },
+   "mcmc": {
+    "model": "z_t ~ StudentT(nu, mu, sigma), z_t = r_t / EWMA_sigma_t (lambda=0.94)",
+    "priors": {
+     "mu": "Normal(0, 1)",
+     "log_sigma": "Normal(0, 1)",
+     "nu_minus_2": "Gamma(shape=2, rate=0.1)"
+    },
+    "posterior": {
+     "mu": {
+      "mean": -0.019799,
+      "p05": -0.061512,
+      "p50": -0.019249,
+      "p95": 0.022768
+     },
+     "sigma": {
+      "mean": 0.998755,
+      "p05": 0.963132,
+      "p50": 0.999891,
+      "p95": 1.032974
+     },
+     "nu": {
+      "mean": 34.368715,
+      "p05": 17.2446,
+      "p50": 31.258982,
+      "p95": 60.555679
+     }
+    },
+    "n_obs": 1769,
+    "seed": 20240607,
+    "diagnostics": {
+     "acceptance_rate": [
+      0.235,
+      0.232,
+      0.271,
+      0.243
+     ],
+     "rhat": {
+      "mu": 1.0129,
+      "log_sigma": 1.0049,
+      "log_nu_minus_2": 1.0073
+     },
+     "ess": {
+      "mu": 699.4,
+      "log_sigma": 708.1,
+      "log_nu_minus_2": 678.3
+     },
+     "converged": true
+    },
+    "predictive_risk": {
+     "current_vol": 0.02159647,
+     "horizon_bars": 1,
+     "credible_interval": 0.9,
+     "var_95_1d": {
+      "predictive": 0.037175,
+      "mean": 0.037045,
+      "p05": 0.035656,
+      "p50": 0.037042,
+      "p95": 0.038431
+     },
+     "cvar_95_1d": {
+      "predictive": 0.047381,
+      "mean": 0.047171,
+      "p05": 0.045417,
+      "p50": 0.047186,
+      "p95": 0.048897
+     },
+     "var_99_1d": {
+      "predictive": 0.053772,
+      "mean": 0.05346,
+      "p05": 0.051456,
+      "p50": 0.053452,
+      "p95": 0.055511
+     },
+     "cvar_99_1d": {
+      "predictive": 0.062554,
+      "mean": 0.062297,
+      "p05": 0.059744,
+      "p50": 0.062169,
+      "p95": 0.065093
+     }
+    }
+   },
+   "current_vol": 0.02159647,
+   "caveats": [
+    "El bootstrap supone estacionariedad por bloques; cambios de régimen no observados no están cubiertos.",
+    "El modelo Student-t con filtro EWMA es una simplificación (sin asimetría, lambda fijo).",
+    "VaR/CVaR son estimaciones estadísticas, no garantías de pérdida máxima."
+   ]
+  },
+  "max_position_cvar_fraction": 0.005,
+  "cvar_99_1d_used": 0.065093,
+  "cvar_source": "mcmc_posterior_p95",
+  "fraction_cap_from_cvar": 0.0768,
+  "fraction_before_cvar_cap": 0.0
+ },
+ "indicators": {
+  "ema_20": 37.4652,
+  "ema_50": 38.0769,
+  "sma_200": 39.9756,
+  "rsi_14": 30.2767,
+  "atr_14": 1.1229,
+  "macd": -1.221,
+  "macd_signal": -0.6176
+ },
+ "data_quality": {
+  "rows": 1800,
+  "first": "2018-01-01 00:00:00+00:00",
+  "last": "2022-12-05 00:00:00+00:00",
+  "largest_gap_bars": 1.0,
+  "last_bar_age_bars": 1469.87,
+  "stale": true
+ },
+ "costs": {
+  "fees_bps": 10.0,
+  "slippage_bps": 5.0
+ },
+ "bars_per_year": 365,
+ "validation": {
+  "validated": false,
+  "failures": [
+   "PSR fuera de muestra < 0.90",
+   "Sharpe deflactado por pruebas múltiples < 0.90",
+   "Sharpe en el tramo final reservado (holdout) <= 0",
+   "Datos desactualizados"
+  ],
+  "n_trials": 40,
+  "effective_trials": 14.0,
+  "deflated_sharpe_oos": 0.24892662986516884,
+  "deflated_sharpe_oos_raw_n": 0.1742145914828867,
+  "strategy_universe": [
+   "regime_trend",
+   "trend_ensemble",
+   "tsmom",
+   "vol_managed_hold",
+   "vol_managed_trend"
+  ],
+  "selected_for_holdout": "vol_managed_hold()",
+  "live_strategy": "tsmom(lookback=126)",
+  "oos": {
+   "bars": 840,
+   "total_return": 0.10761412939469817,
+   "cagr": 0.045412899389351,
+   "annual_volatility": 0.25602440153703376,
+   "sharpe": 0.30098834851745615,
+   "sortino": 0.23729399818434052,
+   "max_drawdown": -0.30760337744896227,
+   "calmar": 0.14763459285126326,
+   "exposure": 0.4764880952380952,
+   "trades": 24,
+   "win_rate": 0.08333333333333333,
+   "avg_trade_return": 0.010143153416521966,
+   "psr": 0.6763364919131742,
+   "most_selected": {
+    "strategy": "tsmom(lookback=63)",
+    "folds": 4,
+    "of": 7
+   }
+  },
+  "oos_benchmark": {
+   "bars": 840,
+   "total_return": 0.3076547078870455,
+   "cagr": 0.12361885328163602,
+   "annual_volatility": 0.38794319591521587,
+   "sharpe": 0.4938839618570887,
+   "sortino": 0.5171317738147081,
+   "max_drawdown": -0.4622617509142015,
+   "calmar": 0.26742176491383646,
+   "exposure": 1.0,
+   "trades": 1,
+   "win_rate": 1.0,
+   "avg_trade_return": 0.3076547078870455,
+   "psr": 0.7733507330968497
+  },
+  "holdout": {
+   "bars": 270,
+   "total_return": -0.2971642602435698,
+   "cagr": -0.37917517217437247,
+   "annual_volatility": 0.3541936721738219,
+   "sharpe": -1.1684951144885625,
+   "sortino": -1.1735172390236133,
+   "max_drawdown": -0.3772523237636495,
+   "calmar": -1.00509698228374,
+   "exposure": 0.9111111111111111,
+   "trades": 1,
+   "win_rate": 0.0,
+   "avg_trade_return": -0.2971642602435698,
+   "psr": 0.1588311003765704
+  },
+  "holdout_benchmark": {
+   "bars": 270,
+   "total_return": -0.28056340479306685,
+   "cagr": -0.35926996847626547,
+   "annual_volatility": 0.38286155833959784,
+   "sharpe": -0.9713438901927055,
+   "sortino": -0.9925759133909254,
+   "max_drawdown": -0.38378655272431883,
+   "calmar": -0.9361192202435917,
+   "exposure": 1.0,
+   "trades": 1,
+   "win_rate": 0.0,
+   "avg_trade_return": -0.28056340479306685,
+   "psr": 0.20317342528224835
+  },
+  "folds": [
+   {
+    "train_start": "2018-01-01 00:00:00+00:00",
+    "test_start": "2019-08-24 00:00:00+00:00",
+    "test_end": "2019-12-21 00:00:00+00:00",
+    "selected": "tsmom(lookback=63)",
+    "test_sharpe": -0.4747081879575711,
+    "test_return": -0.05592553711599135
+   }
+  ],
+  "equity": null
+ },
+ "generated_at_utc": "2026-12-14T20:50:10.080315+00:00",
+ "paper_only": true
+}

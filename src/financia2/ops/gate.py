@@ -88,7 +88,7 @@ class AgentConfig:
             risk_overrides=dict(raw.get("risk_overrides") or {}),
             max_signal_age_hours={"crypto": 48.0, "us": 96.0, **(raw.get("max_signal_age_hours") or {})},
             # YAML 1.1 lee `off` sin comillas como False: se acepta como "off".
-            jury="off" if raw.get("jury") in (None, False) else str(raw.get("jury")),
+            jury="off" if raw.get("order_jury") in (None, False) else str(raw.get("order_jury")),
             trades_log=path(raw.get("trades_log"), "logs/trades.jsonl"),
             halt_file=runtime / "agent_halt.json",
             alerts=bool(raw.get("alerts", True)),
@@ -141,10 +141,11 @@ def latest_signal(store: DuckDBStore, symbol: str) -> dict[str, Any] | None:
     action, validated, bar_ts, timeframe, fraction, report_json, strategy = row
     report = json.loads(report_json) if isinstance(report_json, str) else (report_json or {})
     cvar = (report.get("risk") or {}).get("cvar_99_1d_used")
+    verdict = (report.get("jury") or {}).get("verdict")
     if isinstance(bar_ts, datetime) and bar_ts.tzinfo is None:
         bar_ts = bar_ts.replace(tzinfo=UTC)
     return {"action": action, "validated": bool(validated), "bar_ts": bar_ts, "tf": timeframe,
-            "fraction": float(fraction or 0.0), "cvar": cvar, "strategy": strategy}
+            "fraction": float(fraction or 0.0), "cvar": cvar, "strategy": strategy, "jury": verdict}
 
 
 def _signal_check(signal: dict[str, Any] | None, max_age_hours: float, now: datetime) -> list[str]:
@@ -160,6 +161,9 @@ def _signal_check(signal: dict[str, Any] | None, max_age_hours: float, now: date
         reasons.append("SIGNAL_STALE")
     if signal["fraction"] <= 0:
         reasons.append("SIGNAL_ZERO_SIZE")
+        # El jurado de la señal (financia2.jury) dejó el tamaño en 0: se nombra su veredicto.
+        if signal.get("jury") in ("VETO", "RECHAZA", "SIN_QUORUM"):
+            reasons.append(f"SIGNAL_JURY_{signal['jury']}")
     return reasons
 
 
@@ -208,7 +212,8 @@ class Evaluation:
                                    "cvar_99_1d")}
         if self.signal:
             out["signal"] = {"action": self.signal["action"], "validated": self.signal["validated"],
-                             "fraction": self.signal["fraction"], "tf": self.signal["tf"]}
+                             "fraction": self.signal["fraction"], "tf": self.signal["tf"],
+                             **({"jury": self.signal["jury"]} if self.signal.get("jury") else {})}
         if self.jury and self.jury.get("mode") != "off":
             out["jury"] = self.jury
         out["limits"] = {k: self.limits[k] for k in ("max_position_fraction", "max_daily_loss_fraction")}

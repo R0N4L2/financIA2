@@ -1,7 +1,7 @@
-# ADR-0004 — Herramientas CLI del agente (`financia2 market | broker | risk`)
+# ADR-0005 — Herramientas CLI del agente (`financia2 market | broker | risk`)
 
 - Estado: aceptada. Fecha: 2026-12.
-- Relacionadas: ADR-0001 (DuckDB único motor), ADR-0002 (cómputo local), ADR-0003 (contenedores).
+- Relacionadas: ADR-0001 (DuckDB único motor), ADR-0002 (cómputo local), ADR-0003 (contenedores), ADR-0004 (jurado de agentes).
 
 ## Contexto
 
@@ -47,5 +47,7 @@ con soporte de contenedores ya hecho (ADR-0003) y un único sistema de validaci�
   se rechaza (`SIGNAL_NOT_VALIDATED` / `NO_SIGNAL`). Es lo esperado: no se baja el listón.
 - Sin bid/ask (Yahoo) el spread no se puede medir y la orden se rechaza (fail closed); con Alpaca
   paper se usa su cotización. `close-all` no pasa por los filtros de spread/frescura.
-- El jurado de decisión (otro hilo) se conecta con `financia2.ops.jury.register(...)` o con un entry
-  point `financia2.jury`; modos `off | advisory | required` en `agent_trading.jury`.
+- El jurado de ADR-0004 ya reduce el `suggested_fraction` de cada señal guardada; el gate lo respeta y,
+  si lo dejó en 0, informa `SIGNAL_JURY_VETO|RECHAZA|SIN_QUORUM`. Además hay un gancho opcional en el
+  momento de la orden (`financia2.ops.jury.register(...)` o entry point `financia2.jury`; modos
+  `off | advisory | required` en `agent_trading.order_jury`) que solo puede vetar compras.

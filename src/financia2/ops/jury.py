@@ -1,11 +1,15 @@
-"""Punto de enganche para un jurado de decisión (p. ej. varios agentes/LLM que deliberan).
+"""Gancho de jurado en el momento de la orden (complementa a :mod:`financia2.jury`).
+
+El jurado de :mod:`financia2.jury` delibera al generar cada señal y su veredicto ya reduce el
+``suggested_fraction`` guardado, que el gate respeta. Este gancho permite además consultar un
+jurado justo antes de enviar una orden (p. ej. con datos intradía).
 
 Reglas fijas, que ningún jurado puede cambiar:
 - El jurado se consulta **después** de que el Risk Engine determinista haya aprobado la orden.
 - El jurado solo puede **vetar**; nunca aprueba algo que el Risk Engine rechazó ni cambia límites.
 - Las ventas (reducir riesgo) no se consultan: un jurado caído nunca impide salir de una posición.
 
-Modos (``settings.agent_trading.jury``): ``off`` (no se consulta), ``advisory`` (se registra el
+Modos (``settings.agent_trading.order_jury``): ``off`` (no se consulta), ``advisory`` (se registra el
 veredicto, no bloquea) y ``required`` (sin jurado disponible o con veto, la compra se rechaza).
 
 Un jurado se registra en código con :func:`register` o, desde otro paquete, con un entry point
