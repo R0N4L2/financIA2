@@ -31,8 +31,12 @@ class CostModel:
 
 
 def positions_from_bias(bias: np.ndarray) -> np.ndarray:
-    """Spot long/flat position held during each bar (decided at previous close)."""
-    desired = (np.asarray(bias) > 0).astype(np.float64)
+    """Spot long/flat exposure held during each bar (decided at previous close).
+
+    ``bias`` may be discrete (-1/0/1) or a target exposure. Long-only and unlevered by risk
+    policy: values are clipped to [0, 1], so -1 (bearish) means flat, never short.
+    """
+    desired = np.clip(np.nan_to_num(np.asarray(bias, dtype=np.float64)), 0.0, 1.0)
     held = np.empty_like(desired)
     held[0] = 0.0
     held[1:] = desired[:-1]
@@ -84,19 +88,45 @@ def probabilistic_sharpe(returns: np.ndarray, benchmark_sr: float = 0.0) -> floa
     return float(_NORMAL.cdf((sr - benchmark_sr) * math.sqrt(n - 1) / math.sqrt(denom)))
 
 
-def deflated_sharpe(returns: np.ndarray, trial_sharpes: list[float]) -> float:
-    """DSR: PSR against the Sharpe expected from the best of N independent trials."""
+def effective_trials(trial_returns: np.ndarray) -> float:
+    """Effective number of independent trials (participation ratio of the correlation spectrum).
+
+    ``trial_returns`` has one column per trial. N_eff = (sum eigenvalues)^2 / sum eigenvalues^2,
+    which equals N for uncorrelated trials and 1 for identical ones. Constant columns are dropped.
+    """
+    x = np.asarray(trial_returns, dtype=np.float64)
+    if x.ndim != 2 or x.shape[1] == 0:
+        return 0.0
+    x = x[:, x.std(axis=0) > 0]
+    if x.shape[1] < 2:
+        return float(x.shape[1])
+    eig = np.clip(np.linalg.eigvalsh(np.corrcoef(x, rowvar=False)), 0.0, None)
+    return float(eig.sum() ** 2 / np.sum(eig**2))
+
+
+def expected_max_sharpe(trial_sharpes: list[float], n_trials: float | None = None) -> float:
+    """Sharpe expected from the best of ``n_trials`` independent trials under the null (per bar)."""
     trials = [s for s in trial_sharpes if math.isfinite(s)]
-    n_trials = len(trials)
-    if n_trials < 2:
-        return probabilistic_sharpe(returns)
-    var = float(np.var(trials, ddof=1))
+    n = float(n_trials if n_trials is not None else len(trials))
+    if len(trials) < 2 or n <= 1:
+        return 0.0
     gamma = 0.5772156649
-    expected_max = math.sqrt(var) * (
-        (1 - gamma) * _NORMAL.inv_cdf(1 - 1 / n_trials)
-        + gamma * _NORMAL.inv_cdf(1 - 1 / (n_trials * math.e))
+    return math.sqrt(float(np.var(trials, ddof=1))) * (
+        (1 - gamma) * _NORMAL.inv_cdf(1 - 1 / n) + gamma * _NORMAL.inv_cdf(1 - 1 / (n * math.e))
     )
-    return probabilistic_sharpe(returns, expected_max)
+
+
+def deflated_sharpe(returns: np.ndarray, trial_sharpes: list[float], n_trials: float | None = None) -> float:
+    """DSR: PSR against the Sharpe expected from the best of N independent trials.
+
+    ``n_trials`` defaults to the number of finite trial Sharpes; pass an effective number when
+    the trials are correlated (see :func:`effective_trials`).
+    """
+    trials = [s for s in trial_sharpes if math.isfinite(s)]
+    n_trials_raw = len(trials)
+    if n_trials_raw < 2 or (n_trials is not None and n_trials <= 1):
+        return probabilistic_sharpe(returns)
+    return probabilistic_sharpe(returns, expected_max_sharpe(trials, n_trials))
 
 
 @dataclass(frozen=True)

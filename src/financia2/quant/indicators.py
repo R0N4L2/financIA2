@@ -66,3 +66,17 @@ def add_indicator_snapshot(frame: pl.DataFrame) -> pl.DataFrame:
         macd_line.alias("macd"),
         macd_signal.alias("macd_signal"),
     )
+
+
+def log_return(column: str = "close") -> pl.Expr:
+    return pl.col(column).log().diff()
+
+
+def momentum(column: str, lookback: int) -> pl.Expr:
+    """Trailing log return over ``lookback`` bars (time-series momentum), null during warm-up."""
+    return pl.col(column).log() - pl.col(column).log().shift(lookback)
+
+
+def realized_vol(column: str = "close", span: int = 21) -> pl.Expr:
+    """Per-bar EWM volatility of log returns (not annualized)."""
+    return log_return(column).ewm_std(span=span, adjust=False, min_samples=span)
