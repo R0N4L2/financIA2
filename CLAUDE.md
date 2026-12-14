@@ -30,6 +30,6 @@ Validación walk-forward cronológica con holdout intacto; ajustes solo con trai
 `git status` antes de tocar; no pises cambios del usuario; cambios pequeños con tests.
 
 ## Qué leer y qué no
-- Skills: `financia2-install` (instalar, actualizar, informe), `financia2-recovery` (fallos), `quant-research`, `risk-review`, `data-quality`. Docs: `docs/quant/`, `docs/architecture/`, `docs/decisions/`.
+- Skills: `financia2-install` (instalar, actualizar, informe), `financia2-recovery` (fallos), `quant-research`, `risk-review`, `data-quality`, `market-analysis`, `safe-execution` (órdenes: solo `financia2 broker`, que ya aplica el Risk Engine). Docs: `docs/quant/`, `docs/architecture/`, `docs/decisions/`.
 - No abras `.venv/`, `data/lake/`, `models/artifacts/`, Parquet, DuckDB ni zips: consulta con DuckDB/Polars y resume. Logs con `tail` o filtro.
 - "Revisa", "actualiza", "ejecuta el análisis": diagnostica, actúa dentro de lo autorizado y separa hechos, inferencias y recomendaciones.
