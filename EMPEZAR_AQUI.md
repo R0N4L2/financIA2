@@ -4,6 +4,17 @@ FinancIA2 está preparado para que Claude Code haga la instalación y las tareas
 
 ## Primera instalación
 
+### Opción A: doble clic (sin Claude Code)
+
+1. Descomprime la carpeta `FinancIA2` donde quieras (por ejemplo, en Documentos).
+2. Haz doble clic en **`INSTALAR_FINANCIA2.bat`**.
+3. Si Python no está instalado, te preguntará si autorizas instalar Python 3.11 solo para tu usuario. Responde `S` y Enter.
+4. Espera el mensaje **"Instalación completada en modo paper"**. Si algo falla, usa la opción B y pide: “Repara la instalación de FinancIA2”.
+
+No necesita administrador, no borra datos y puedes ejecutarlo de nuevo cuantas veces quieras.
+
+### Opción B: con Claude Code
+
 1. Abre la carpeta `FinancIA2` en Claude Code.
 2. Escribe: **Instala FinancIA2 en este computador. Haz todo lo que puedas de forma autónoma y pídeme autorización solo para acciones sensibles.**
 3. Claude Code revisará el computador y realizará la instalación. Cuando necesite permiso, te explicará qué va a hacer y por qué.

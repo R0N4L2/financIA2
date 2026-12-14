@@ -85,7 +85,7 @@ Claude Code debe estar instalado e iniciado para que pueda actuar como instalado
 
 ### Instalador técnico de Windows
 
-El script `scripts/install_windows.ps1` es ejecutado por Claude Code; no está pensado para que el usuario tenga que entenderlo. Instala los extras ligeros (`providers`, `agents`, `dev`) dentro de `.venv`, inicializa la base, valida la configuración y ejecuta tests. No instala software global, no cambia políticas del sistema, no descarga modelos, no trae históricos extensos y no habilita trading real.
+El script `scripts/install_windows.ps1` es ejecutado por Claude Code; no está pensado para que el usuario tenga que entenderlo. También puede lanzarse con doble clic en `INSTALAR_FINANCIA2.bat`. Instala los extras ligeros (`providers`, `dev`; `agents` y `research` solo con `-InstallAgents`/`-InstallResearchExtras`) dentro de `.venv`, inicializa la base, valida la configuración y ejecuta tests. No instala software global, no cambia políticas del sistema, no descarga modelos, no trae históricos extensos y no habilita trading real.
 
 Si falta Python 3.11/3.12 x64 o espacio suficiente, el script se detiene sin borrar datos. Claude Code debe explicar el bloqueo y pedir la autorización necesaria antes de continuar.
 

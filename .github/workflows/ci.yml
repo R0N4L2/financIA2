@@ -27,3 +27,23 @@ jobs:
         run: |
           financia2 validate-config
           financia2 doctor
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalador de doble clic (Windows PowerShell 5.1)
+        shell: cmd
+        run: echo.| INSTALAR_FINANCIA2.bat -NonInteractive
+      - name: Segunda ejecución (idempotencia, sin borrar datos)
+        shell: cmd
+        run: echo.| INSTALAR_FINANCIA2.bat -NonInteractive -SkipTests
+      - name: Informe de instalación
+        shell: pwsh
+        run: |
+          $r = Get-Content data/runtime/installation_report.json -Raw | ConvertFrom-Json
+          $r | Format-List project, status, hardware_profile, python_version, tests, real_trading_enabled
+          if ($r.real_trading_enabled) { throw 'real trading must stay disabled' }
