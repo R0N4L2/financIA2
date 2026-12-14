@@ -1,0 +1,43 @@
+profiles:
+  minimum:
+    ram_gb_min: 8
+    duckdb_memory_limit: 1GB
+    duckdb_threads: 2
+    polars_threads: 2
+    max_concurrent_backtests: 1
+    max_concurrent_local_llm_generations: 1
+    local_llm: optional
+  balanced:
+    ram_gb_min: 16
+    duckdb_memory_limit: 3GB
+    duckdb_threads: 4
+    polars_threads: 4
+    max_concurrent_backtests: 1
+    max_concurrent_local_llm_generations: 1
+    local_llm: small_quantized_only
+    initial_context_tokens: 4096
+  recommended:
+    ram_gb_min: 32
+    duckdb_memory_limit: 6GB
+    duckdb_threads: 6
+    polars_threads: 6
+    max_concurrent_backtests: 2
+    max_concurrent_local_llm_generations: 1
+    local_llm: quantized_models_after_benchmark
+  high:
+    ram_gb_min: 64
+    duckdb_memory_limit: 12GB
+    duckdb_threads: 8
+    polars_threads: 8
+    max_concurrent_backtests: 2
+    max_concurrent_local_llm_generations: 2
+    local_llm: choose_by_vram_and_benchmark
+
+policy:
+  keep_ram_reserve_gb: 4
+  keep_disk_free_gb_min: 8
+  warn_disk_free_gb_below: 20
+  require_gpu_for_core_install: false
+  require_nvidia_for_core_install: false
+  never_use_all_resources_by_default: true
+  run_benchmarks_automatically: false

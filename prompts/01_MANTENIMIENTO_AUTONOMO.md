@@ -1,0 +1,3 @@
+# Prompt de mantenimiento autónomo
+
+Revisa el estado completo de FinancIA2 y realiza las tareas de mantenimiento necesarias dentro de los permisos que ya te he concedido. Diagnostica dependencias, integridad de DuckDB, catálogo Parquet, calidad de datos, conectores, RAG, modelos, logs, paper ledger y tests. Prioriza seguridad, reproducibilidad y uso eficiente de CPU/RAM/VRAM. No borres históricos, no reinstales todo sin causa y no habilites trading real. Pide autorización solo si una acción excede el alcance concedido. Ejecuta las correcciones y pruebas que puedas realizar y deja un informe con resultados verificables.

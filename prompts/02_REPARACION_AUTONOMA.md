@@ -1,0 +1,3 @@
+# Prompt de reparación autónoma
+
+FinancIA2 presenta un problema. Diagnostica la causa raíz a partir del estado del sistema, logs y pruebas. No me pidas copiar comandos ni editar archivos. Reproduce el fallo, aplica una corrección segura dentro del proyecto, conserva los datos y configuración, crea backup antes de cualquier migración y ejecuta pruebas de regresión. Si necesitas permisos de administrador, software externo, descargas grandes o acceso a servicios de pago, pide autorización específica explicando el impacto. No elimines la base ni el Data Lake como método de reparación. Al terminar, indica qué falló, qué cambiaste, qué pruebas pasaron y qué queda pendiente.

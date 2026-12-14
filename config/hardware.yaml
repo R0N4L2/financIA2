@@ -1,0 +1,23 @@
+# Perfil informado por el usuario. Revalidar con Windows antes de cada instalación pesada.
+computer:
+  operating_system: Windows
+  os_version: unknown
+  cpu:
+    model: Intel Core i7-11800H
+    physical_cores: 8
+    logical_threads: 16
+  memory_gb: 16
+  gpu:
+    model: NVIDIA GeForce RTX 3060 Laptop GPU
+    vram_gb: 6
+  storage:
+    type: SSD
+    reported_capacity_gb: 477
+    last_reported_free_gb: 67
+    free_space_is_current: false
+runtime_assumptions:
+  python: "3.11 x64"
+  local_llm_parallelism: 1
+  initial_context_tokens: 4096
+  gpu_training_enabled_by_default: false
+  heavy_ml_installation_by_default: false

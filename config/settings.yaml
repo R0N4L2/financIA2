@@ -1,0 +1,73 @@
+project:
+  name: FinancIA2
+  timezone: UTC
+  default_universe: multi
+  assets: [crypto, stocks, etfs]
+
+trading:
+  mode: paper
+  real_trading_enabled: false
+  default_account: primary-paper
+  quote_currencies: [USDT, USD]
+  initial_balances:
+    USDT: 10000.0
+  fees_bps: 10.0
+  slippage_bps: 5.0
+
+risk:
+  max_order_notional: 1000.0
+  max_position_fraction: 0.10
+  max_portfolio_exposure_fraction: 0.80
+  max_daily_loss_fraction: 0.02
+  max_spread_bps: 50.0
+  max_market_data_age_seconds: 30
+  allow_short: false
+  max_leverage: 1.0
+
+market_data:
+  default_crypto_exchange: binance
+  timeframes: [1m, 5m, 15m, 1h, 4h, 1d, 1w]
+  default_timeframe: 1d
+  crypto_watchlist: [BTC/USDT, ETH/USDT, SOL/USDT, BNB/USDT, XRP/USDT, ADA/USDT]
+  stock_watchlist: [AAPL, TSLA, MSFT]
+  etf_watchlist: [SPY, QQQ]
+  request_timeout_seconds: 15
+  max_retries: 3
+
+storage:
+  root: ./data
+  lake_root: ./data/lake
+  runtime_root: ./data/runtime
+  duckdb_path: ./data/runtime/financia2.duckdb
+  bronze_format: ndjson
+  silver_gold_format: parquet
+  duckdb_memory_limit: 3GB
+  duckdb_threads: 4
+
+rag:
+  enabled: true
+  embedding_model_id: local-or-api-model-configured-later
+  expected_dimensions: 384
+  retrieval_mode: exact_vector_baseline
+  top_k: 8
+  max_candidate_rows: 5000
+  hnsw_enabled: false
+
+llm:
+  default_provider: ollama
+  local_context_tokens: 4096
+  max_parallel_generations: 1
+  timeout_seconds: 90
+  fallback_to_cloud: false
+
+research:
+  default_bars_per_year_crypto: 365
+  default_bars_per_year_equity_daily: 252
+  final_test_fraction: 0.15
+  walk_forward_train_bars: 1000
+  walk_forward_test_bars: 126
+  enable_vectorbt: false
+  enable_lean: false
+  enable_qlib: false
+  enable_kronos: false
+  enable_finrl: false

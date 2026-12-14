@@ -1,0 +1,30 @@
+{
+  "project": "FinancIA2",
+  "version": "0.1.0",
+  "file_count": 65,
+  "origin": "New starter scaffold informed by R0N4L2/FinancIA and user-provided target architecture/hardware",
+  "not_claimed": [
+    "not a full port of the entire FinancIA dashboard",
+    "not connected to live broker execution",
+    "not a full installation of optional LEAN, VectorBT, Qlib, Kronos, FinRL, Ollama or model weights",
+    "Windows PowerShell installer has not been executed on a Windows host",
+    "DuckDB and Polars integration tests are skipped when those dependencies are unavailable"
+  ],
+  "installer_support": {
+    "claude_code_autonomous_install": true,
+    "windows_bootstrap_script": "scripts/install_windows.ps1",
+    "beginner_entrypoint": "EMPEZAR_AQUI.md",
+    "initial_prompt": "prompts/00_INSTALACION_AUTONOMA.md",
+    "authorization_policy": "CLAUDE.md",
+    "hardware_profiles": "config/hardware_profiles.yaml",
+    "platform_validation": "Windows script not executed in Linux build environment"
+  },
+  "static_validation": {
+    "yaml_files": "valid",
+    "pyproject_toml": "valid",
+    "json_files": "valid",
+    "python_syntax": "valid",
+    "pytest": "8 passed, 3 skipped (DuckDB x2 and Polars x1 absent in build environment)",
+    "windows_installer": "not executed; requires Windows host"
+  }
+}

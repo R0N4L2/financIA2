@@ -1,0 +1,33 @@
+# Empezar aquí — no necesitas conocimientos técnicos
+
+FinancIA2 está preparado para que Claude Code haga la instalación y las tareas técnicas por ti.
+
+## Primera instalación
+
+1. Abre la carpeta `FinancIA2` en Claude Code.
+2. Escribe: **Instala FinancIA2 en este computador. Haz todo lo que puedas de forma autónoma y pídeme autorización solo para acciones sensibles.**
+3. Claude Code revisará el computador y realizará la instalación. Cuando necesite permiso, te explicará qué va a hacer y por qué.
+4. Al finalizar, Claude Code te dirá qué quedó funcionando y qué necesita una decisión tuya.
+
+No necesitas abrir PowerShell, instalar Python manualmente, activar entornos, editar archivos ni copiar mensajes de error.
+
+## Qué puede hacer por ti
+
+Puedes escribirle normalmente:
+
+- “Comprueba que todo esté funcionando”.
+- “Actualiza el sistema sin perder mis datos”.
+- “Prepara el análisis de BTC y SPY”.
+- “Ejecuta un backtest en modo simulado”.
+- “Explícame los riesgos de esta estrategia”.
+- “Repara el problema y comprueba que quedó resuelto”.
+
+## Permisos
+
+Claude Code puede necesitar tu autorización para instalar software del sistema, descargar modelos grandes, usar servicios externos que puedan tener coste, cambiar configuraciones fuera de la carpeta o habilitar integraciones. Lee cada autorización antes de aprobarla.
+
+**Trading real permanece deshabilitado.** La instalación inicial funciona en modo paper, sin enviar órdenes a un broker real.
+
+## Requisito previo
+
+Claude Code debe estar instalado y abierto. Es la herramienta que realiza el trabajo técnico; FinancIA2 no puede iniciar Claude Code si todavía no existe en el computador.

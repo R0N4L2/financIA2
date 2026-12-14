@@ -1,0 +1,24 @@
+# Presupuesto conservador para el equipo de 16 GB RAM / 6 GB VRAM.
+process:
+  polars_max_threads: 4
+  duckdb_threads: 4
+  duckdb_memory_limit: 3GB
+  duckdb_temp_directory: ./data/runtime/tmp
+  max_concurrent_ingestion_jobs: 2
+  max_concurrent_backtests: 1
+  max_concurrent_local_llm_generations: 1
+  max_loaded_gpu_models: 1
+ollama:
+  num_ctx: 4096
+  num_parallel: 1
+  keep_alive: 5m
+  # El modelo se configura en .env; medir el uso real de VRAM antes de fijarlo.
+models:
+  allow_local_transformers_default: false
+  allow_full_finetuning_default: false
+  kronos_default_variant: mini
+  embeddings_default_backend: api_or_cpu
+large_jobs:
+  policy: sequential_or_cloud
+  require_disk_check: true
+  require_memory_check: true
