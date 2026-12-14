@@ -122,7 +122,7 @@ def run_study(
     train_bars: int,
     test_bars: int,
     holdout_fraction: float,
-    universes: tuple[str, ...] = ("timing", "robust", "all"),
+    universes: tuple[str, ...] = ("timing", "robust", "ml", "all"),
     max_bars: int | None = None,
     fdr_q: float = 0.10,
 ) -> dict[str, Any]:

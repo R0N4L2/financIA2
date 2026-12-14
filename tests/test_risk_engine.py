@@ -42,3 +42,44 @@ def test_sell_can_reduce_exposure_after_daily_loss_limit():
                       spread_bps=5, market_data_age_seconds=1)
     result = engine().evaluate(OrderIntent("BTC/USDT", "sell", 1, 100), ctx)
     assert result.decision == Decision.APPROVE
+
+
+def cvar_engine():
+    return RiskEngine(RiskLimits(max_order_notional=5_000, max_position_fraction=0.5,
+                                 max_portfolio_exposure_fraction=0.8, max_position_cvar_fraction=0.02))
+
+
+def cvar_context(cvar, position=0.0):
+    return RiskContext(equity=10_000, cash=5_000, base_balance=2, current_position_value=position,
+                       gross_exposure=position, spread_bps=5, market_data_age_seconds=1, cvar_99_1d=cvar)
+
+
+def test_cvar_check_approves_within_limit():
+    # (0 + 2000) * 0.08 = 160 <= 10000 * 0.02 = 200
+    result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "buy", 20, 100), cvar_context(0.08))
+    assert result.decision == Decision.APPROVE
+
+
+def test_cvar_check_rejects_including_existing_position():
+    # (1000 + 2000) * 0.08 = 240 > 200
+    result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "buy", 20, 100), cvar_context(0.08, 1_000))
+    assert result.decision == Decision.REJECT
+    assert "MAX_POSITION_CVAR_EXCEEDED" in result.reasons
+
+
+def test_cvar_check_rejects_invalid_estimates_for_buys():
+    for bad in (float("nan"), float("inf"), -0.01):
+        result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "buy", 1, 100), cvar_context(bad))
+        assert result.decision == Decision.REJECT
+        assert "INVALID_TAIL_RISK_ESTIMATE" in result.reasons
+
+
+def test_cvar_check_never_blocks_sells():
+    for cvar in (0.9, float("nan")):
+        result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "sell", 1, 100), cvar_context(cvar, 5_000))
+        assert result.decision == Decision.APPROVE
+
+
+def test_cvar_none_keeps_previous_behaviour():
+    result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "buy", 40, 100), cvar_context(None))
+    assert result.decision == Decision.APPROVE

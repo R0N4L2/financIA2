@@ -144,6 +144,33 @@ def build_signal(
         fraction = min(float(risk.get("max_position_fraction", 0.10)), risk_per_trade / (2 * atr / close))
         fraction *= target_exposure
 
+    # Tail risk (paper research only; the Risk Engine still validates every order).
+    # - strategy_oos: stationary bootstrap of the walk-forward OOS net returns (honest CIs).
+    # - asset: bootstrap + Bayesian Student-t on close-to-close returns, scaled by the current EWMA
+    #   vol. Sizing uses the asset's 1-day 99% CVaR per unit notional: the strategy's OOS series
+    #   mixes flat (zero-return) bars that dilute the tail and break the EWMA/Student-t model.
+    from financia2.quant.risk_stats import risk_profile
+
+    closes = data["close"].to_numpy().astype(np.float64)[-3001:]
+    asset_risk = risk_profile(closes[1:] / closes[:-1] - 1.0, bars_per_year=bpy, method="both")
+    max_cvar = float(risk.get("max_position_cvar_fraction", 0.02))
+    cvar_used = asset_risk["cvar_99_1d_for_sizing"]
+    cvar_cap = max_cvar / cvar_used if cvar_used and cvar_used > 0 else None
+    risk_section = {
+        "strategy_oos": risk_profile(result.oos_returns if result.oos_returns is not None else [],
+                                     bars_per_year=bpy, method="bootstrap"),
+        "asset": asset_risk,
+        "max_position_cvar_fraction": max_cvar,
+        "cvar_99_1d_used": cvar_used,
+        "cvar_source": asset_risk["cvar_source"],
+        "fraction_cap_from_cvar": _round(cvar_cap, 4),
+        "fraction_before_cvar_cap": round(fraction, 4),
+    }
+    if cvar_cap is not None:
+        fraction = min(fraction, math.floor(cvar_cap * 10_000) / 10_000)  # rounding never exceeds the cap
+    elif fraction > 0:
+        risk_section["warning"] = "CVaR no disponible: solo aplica max_position_fraction"
+
     quality = quality_report(data, timeframe, now=now)
     report = {
         "symbol": symbol,
@@ -162,6 +189,7 @@ def build_signal(
         "close": _round(close),
         "stop_price": _round(stop),
         "suggested_fraction": round(fraction, 4),
+        "risk": risk_section,
         "indicators": {k: _round(snap[k], 4) for k in ("ema_20", "ema_50", "sma_200", "rsi_14", "atr_14",
                                                        "macd", "macd_signal")},
         "data_quality": quality.to_dict(),

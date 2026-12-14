@@ -28,6 +28,7 @@ import numpy as np
 import polars as pl
 
 from financia2.quant.indicators import donchian_high, donchian_low, ema, momentum, realized_vol, rsi, sma
+from financia2.quant.ml.models import bayes_trend, hmm_regime, ml_gbm, ml_logistic
 
 REFERENCE_COLUMN = "ref_close"
 EXPOSURE_STEP = 0.25  # quantize managed exposure to limit turnover from tiny rebalances
@@ -201,6 +202,21 @@ STRATEGIES: dict[str, StrategySpec] = {
             "cross_asset_riskoff", "Tendencia con filtro risk-off del mercado de referencia",
             cross_asset_riskoff, {"reference_trend": [100, 200]}, family="robust",
             requires=(REFERENCE_COLUMN,),
+        ),
+        StrategySpec(
+            "ml_logistic", "Regresión logística regularizada (ML)", ml_logistic,
+            {"horizon": [5, 21]}, family="ml",
+        ),
+        StrategySpec(
+            "ml_gbm", "Gradient boosting conservador (ML)", ml_gbm,
+            {"horizon": [5, 21]}, family="ml", optional_module="sklearn",
+        ),
+        StrategySpec(
+            "hmm_regime", "Régimen de mercado por HMM (filtrado causal)", hmm_regime,
+            {"n_states": [2, 3]}, family="ml",
+        ),
+        StrategySpec(
+            "bayes_trend", "Tendencia bayesiana con incertidumbre posterior", bayes_trend, family="ml",
         ),
     )
 }

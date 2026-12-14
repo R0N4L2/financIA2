@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
+from typing import Any
 
 
 class Decision(StrEnum):
@@ -28,6 +30,29 @@ class RiskLimits:
     max_spread_bps: float = 50.0
     max_market_data_age_seconds: float = 30.0
     allow_short: bool = False
+    # Max 1-day 99% CVaR loss of the resulting position, as a fraction of equity. Only enforced
+    # when the caller supplies ``RiskContext.cvar_99_1d``.
+    max_position_cvar_fraction: float = 0.02
+
+    @classmethod
+    def from_settings(cls, risk: Mapping[str, Any] | None) -> RiskLimits:
+        """Build limits from the ``risk`` section of settings.yaml (unknown keys are ignored)."""
+        risk = risk or {}
+        values: dict[str, Any] = {}
+        for f in fields(cls):
+            if f.name not in risk:
+                continue
+            raw = risk[f.name]
+            if f.name == "allow_short":
+                if not isinstance(raw, bool):
+                    raise ValueError("risk.allow_short must be a boolean")
+                values[f.name] = raw
+                continue
+            value = float(raw)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"risk.{f.name} must be finite and non-negative")
+            values[f.name] = value
+        return cls(**values)
 
 
 @dataclass(frozen=True)
@@ -40,6 +65,8 @@ class RiskContext:
     spread_bps: float = 0.0
     market_data_age_seconds: float = 0.0
     base_balance: float = 0.0
+    # Optional 1-day 99% CVaR as a positive loss fraction per unit of notional (e.g. 0.06 = 6%).
+    cvar_99_1d: float | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +124,17 @@ class RiskEngine:
                 reasons.append("DAILY_LOSS_LIMIT_REACHED")
             if notional > context.cash:
                 reasons.append("INSUFFICIENT_QUOTE_BALANCE")
+            # Optional tail-risk check. Fails closed for buys; never blocks a sell (de-risking).
+            if context.cvar_99_1d is not None:
+                try:
+                    cvar = float(context.cvar_99_1d) if not isinstance(context.cvar_99_1d, bool) else math.nan
+                except (TypeError, ValueError):
+                    cvar = math.nan
+                if not math.isfinite(cvar) or cvar < 0:
+                    reasons.append("INVALID_TAIL_RISK_ESTIMATE")
+                elif (context.current_position_value + notional) * cvar > \
+                        context.equity * self.limits.max_position_cvar_fraction:
+                    reasons.append("MAX_POSITION_CVAR_EXCEEDED")
         if context.spread_bps > self.limits.max_spread_bps:
             reasons.append("SPREAD_TOO_WIDE")
         if context.market_data_age_seconds > self.limits.max_market_data_age_seconds:
