@@ -68,3 +68,27 @@ class MedallionLake:
         if not paths:
             raise FileNotFoundError(f"No Parquet files found under {self.root / layer}")
         return pl.scan_parquet([str(path) for path in paths])
+
+    def silver_venues(self, *, asset_class: str, symbol: str, timeframe: str) -> list[str]:
+        folder = (self.root / "silver" / f"asset_class={asset_class}" / f"symbol={symbol.replace('/', '-')}"
+                  / f"timeframe={timeframe}")
+        if not folder.is_dir():
+            return []
+        return sorted(p.name.split("=", 1)[1] for p in folder.glob("venue=*")
+                      if p.is_dir() and any(p.glob("part-*.parquet")))
+
+    def read_silver_ohlcv(self, *, asset_class: str, symbol: str, timeframe: str, venue: str) -> pl.DataFrame:
+        """Merge every Silver batch of one series. On overlapping bars the most recently written batch wins,
+        so a provider revision of an already-stored bar replaces the older value instead of duplicating it."""
+        folder = (self.root / "silver" / f"asset_class={asset_class}" / f"symbol={symbol.replace('/', '-')}"
+                  / f"timeframe={timeframe}" / f"venue={venue}")
+        paths = sorted(folder.glob("part-*.parquet"), key=lambda p: (p.stat().st_mtime_ns, p.name))
+        if not paths:
+            raise FileNotFoundError(f"No Silver data for {symbol} {timeframe} venue={venue} under {folder}")
+        frames = [pl.read_parquet(path).with_columns(pl.lit(i, dtype=pl.Int64).alias("_batch"))
+                  for i, path in enumerate(paths)]
+        merged = (pl.concat(frames, how="diagonal_relaxed")
+                  .sort(["timestamp", "_batch"])
+                  .unique(subset=["timestamp"], keep="last", maintain_order=True)
+                  .drop("_batch"))
+        return validate_ohlcv(merged)

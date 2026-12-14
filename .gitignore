@@ -23,4 +23,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.egg-info/
+.env.contenedores
 .claude/settings.local.json

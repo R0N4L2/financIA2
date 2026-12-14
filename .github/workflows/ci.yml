@@ -81,3 +81,46 @@ jobs:
           gzip -9 -c dashboard.html | base64 -w0
           echo
           echo "DASHBOARD_B64_END"
+
+  contenedores:
+    # Imagen y compose con Docker Engine en Linux. Kiri usa la misma API, pero no se prueba aquí.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar compose.yaml
+        run: docker compose config -q
+      - name: Construir etapa de tests
+        run: docker build --target test -t financia2:test .
+      - name: Tests dentro del contenedor
+        run: docker run --rm financia2:test
+      - name: Construir imagen runtime
+        run: docker build -t financia2:local .
+      - name: Diagnóstico de la CLI en el contenedor
+        run: |
+          docker run --rm financia2:local validate-config
+          docker run --rm financia2:local doctor
+      - name: Prueba de humo de los servicios (datos sintéticos, sin volúmenes reales)
+        run: bash scripts/smoke_contenedores.sh
+      - name: Tamaño de la imagen
+        if: always()
+        run: docker image ls financia2
+
+  contenedores-datos-reales:
+    # Ingesta + señales vía compose con datos públicos reales. Las APIs externas pueden fallar
+    # o bloquear IPs de CI (Binance bloquea EE. UU.), así que informa pero no bloquea el PR.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      FINANCIA2_EXCHANGE: coinbase
+      FINANCIA2_SIMBOLOS: "BTC/USD SPY"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imágenes de compose
+        run: docker compose build
+      - name: Ingesta con datos reales (una vez)
+        run: docker compose run --rm --no-deps ingesta ciclo ingesta --una-vez
+      - name: Señales offline desde el Data Lake (una vez)
+        run: docker compose run --rm --no-deps senales ciclo senales --una-vez --salida-dashboard /app/data/web/index.html
+      - name: Limpieza del proyecto de CI
+        if: always()
+        run: docker compose down -v

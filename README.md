@@ -89,6 +89,10 @@ El script `scripts/install_windows.ps1` es ejecutado por Claude Code; no está p
 
 Si falta Python 3.11/3.12 x64 o espacio suficiente, el script se detiene sin borrar datos. Claude Code debe explicar el bloqueo y pedir la autorización necesaria antes de continuar.
 
+### Alternativa: contenedores (Kiri o Docker)
+
+Opcional y para entornos más técnicos; el instalador de doble clic sigue siendo el camino por defecto. El `Dockerfile` y `compose.yaml` funcionan con [Kiri](https://github.com/libracoder/kiri) (alternativa ligera a Docker Desktop, sobre WSL 2) o con Docker. Servicios: `ingesta` (datos públicos al Data Lake), `senales` (sin red; único que abre DuckDB) y `dashboard` (solo en `http://127.0.0.1:8050`). Instalar Kiri/WSL 2 es software del sistema y requiere tu autorización. CI prueba con Docker Engine en Linux; Kiri aún no se ha verificado en Windows. Guía completa: [`docs/operations/CONTENEDORES.md`](docs/operations/CONTENEDORES.md); decisión: [`docs/decisions/ADR-0003-contenedores.md`](docs/decisions/ADR-0003-contenedores.md).
+
 ## 5. Variables de entorno
 
 Claude Code puede crear y configurar `.env` sin que el usuario tenga que editarlo. Solo solicitará una clave cuando el usuario decida habilitar un proveedor. `connections.json` y YAML nunca deben contener secretos.
