@@ -19,7 +19,7 @@ risk:
   max_position_fraction: 0.10
   max_portfolio_exposure_fraction: 0.80
   max_daily_loss_fraction: 0.02
-  max_position_cvar_fraction: 0.02  # max 1-day 99% CVaR of a position, fraction of equity
+  max_position_cvar_fraction: 0.005  # max pérdida esperada (CVaR 99 %, 1 día) de una posición: 0,5 % del capital
   max_spread_bps: 50.0
   max_market_data_age_seconds: 30
   allow_short: false

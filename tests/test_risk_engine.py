@@ -83,3 +83,15 @@ def test_cvar_check_never_blocks_sells():
 def test_cvar_none_keeps_previous_behaviour():
     result = cvar_engine().evaluate(OrderIntent("BTC/USDT", "buy", 40, 100), cvar_context(None))
     assert result.decision == Decision.APPROVE
+
+
+def test_default_cvar_limit_binds_before_position_fraction():
+    from financia2.risk.engine import Decision, OrderIntent, RiskContext, RiskEngine, RiskLimits
+
+    limits = RiskLimits.from_settings({"max_order_notional": 10_000, "max_position_cvar_fraction": 0.005})
+    engine = RiskEngine(limits)
+    intent = OrderIntent("BTC/USDT", "buy", 0.009, 100_000.0)  # 900 = 9% of equity, under the 10% cap
+    calm = engine.evaluate(intent, RiskContext(equity=10_000, cash=5_000, cvar_99_1d=0.03))
+    wild = engine.evaluate(intent, RiskContext(equity=10_000, cash=5_000, cvar_99_1d=0.08))
+    assert calm.decision == Decision.APPROVE  # 900 * 3% = 27 <= 50
+    assert wild.decision == Decision.REJECT and "MAX_POSITION_CVAR_EXCEEDED" in wild.reasons  # 72 > 50

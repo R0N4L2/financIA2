@@ -32,7 +32,7 @@ class RiskLimits:
     allow_short: bool = False
     # Max 1-day 99% CVaR loss of the resulting position, as a fraction of equity. Only enforced
     # when the caller supplies ``RiskContext.cvar_99_1d``.
-    max_position_cvar_fraction: float = 0.02
+    max_position_cvar_fraction: float = 0.005
 
     @classmethod
     def from_settings(cls, risk: Mapping[str, Any] | None) -> RiskLimits:

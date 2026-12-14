@@ -190,6 +190,7 @@ def bootstrap_metrics(returns: Any, bars_per_year: int, n_boot: int = 2000, seed
     sharpe = dist["sharpe"]
     finite_sharpe = sharpe[np.isfinite(sharpe)]
     metrics = {k: {"point": _r(point[k][0])} | _pct(dist[k]) for k in ("sharpe", "cagr", "max_drawdown")}
+    # Share of bootstrap resamples with Sharpe > 0 (a resampling frequency, not a posterior P).
     metrics["prob_sharpe_positive"] = _r(float(np.mean(finite_sharpe > 0)) if finite_sharpe.size else None, 4)
     tail = {k: {"point": _r(point[k][0])} | _pct(dist[k]) for k in point if k.startswith(("var_", "cvar_"))}
     return {
@@ -525,8 +526,10 @@ def risk_profile(returns: Any, current_vol: float | None = None, bars_per_year: 
     """JSON-serializable risk profile. ``current_vol``: 1-day volatility forecast to scale the
     MCMC predictive (default: RiskMetrics EWMA forecast of ``returns`` for the next bar).
 
-    ``cvar_99_1d_for_sizing`` is the posterior 95th percentile of the 1-day 99% CVaR when the
-    MCMC converged, otherwise the bootstrap point estimate (historical, unconditional)."""
+    ``cvar_99_1d_for_sizing`` is the MORE conservative of the bootstrap point estimate
+    (historical, unconditional) and, when the MCMC converged, the posterior 95th percentile of
+    the vol-conditional CVaR: in calm markets the conditional figure alone would loosen the cap
+    just before volatility clusters return. Horizon is one bar of ``returns``."""
     if method not in {"bootstrap", "mcmc", "both"}:
         raise ValueError("method must be 'bootstrap', 'mcmc' or 'both'")
     r = _clean(returns)
@@ -555,9 +558,14 @@ def risk_profile(returns: Any, current_vol: float | None = None, bars_per_year: 
             mcmc = fit.summary() | {"predictive_risk": posterior_predictive_risk(fit, vol, seed=seed)}
             profile["mcmc"] = mcmc
             profile["current_vol"] = _r(vol, 8)
-            if fit.converged:
-                profile["cvar_99_1d_for_sizing"] = mcmc["predictive_risk"]["cvar_99_1d"]["p95"]
-                profile["cvar_source"] = "mcmc_posterior_p95"
+            mcmc_p95 = mcmc["predictive_risk"]["cvar_99_1d"]["p95"]
+            if fit.converged and mcmc_p95 is not None:
+                boot_point = profile["cvar_99_1d_for_sizing"]
+                if boot_point is None or mcmc_p95 > boot_point:
+                    profile["cvar_99_1d_for_sizing"] = mcmc_p95
+                    profile["cvar_source"] = "mcmc_posterior_p95"
+                else:
+                    profile["cvar_source"] = "bootstrap_point (>= mcmc_posterior_p95)"
             else:
                 profile["warnings"].append("MCMC no convergió (R-hat >= 1.05 o ESS < 100): se usa bootstrap")
     profile["caveats"] = [

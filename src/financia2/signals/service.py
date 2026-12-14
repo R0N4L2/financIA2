@@ -17,7 +17,7 @@ import polars as pl
 
 from financia2.data.contracts import validate_ohlcv
 from financia2.data.lake import MedallionLake
-from financia2.data.quality import drop_incomplete_last_bar, quality_report, reconcile_ohlc_rounding
+from financia2.data.quality import TIMEFRAME_SECONDS, drop_incomplete_last_bar, quality_report, reconcile_ohlc_rounding
 from financia2.quant.backtest import CostModel
 from financia2.quant.experiment_registry import ExperimentRegistry
 from financia2.quant.indicators import add_indicator_snapshot
@@ -153,8 +153,13 @@ def build_signal(
 
     closes = data["close"].to_numpy().astype(np.float64)[-3001:]
     asset_risk = risk_profile(closes[1:] / closes[:-1] - 1.0, bars_per_year=bpy, method="both")
-    max_cvar = float(risk.get("max_position_cvar_fraction", 0.02))
+    max_cvar = float(risk.get("max_position_cvar_fraction", 0.005))
     cvar_used = asset_risk["cvar_99_1d_for_sizing"]
+    # Estimates are per bar. For intraday bars scale to one day (square-root-of-time: an
+    # approximation that ignores intraday autocorrelation); daily or longer bars are used as is.
+    bar_seconds = TIMEFRAME_SECONDS.get(timeframe, 86_400)
+    if cvar_used is not None and bar_seconds < 86_400:
+        cvar_used = cvar_used * math.sqrt(86_400 / bar_seconds)
     cvar_cap = max_cvar / cvar_used if cvar_used and cvar_used > 0 else None
     risk_section = {
         "strategy_oos": risk_profile(result.oos_returns if result.oos_returns is not None else [],
