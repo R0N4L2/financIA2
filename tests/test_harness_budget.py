@@ -44,3 +44,23 @@ def test_skill_quant_mantiene_controles_de_multiple_testing():
     texto = (RAIZ / ".claude" / "skills" / "quant-research" / "SKILL.md").read_text(encoding="utf-8")
     for regla in ["holdout", "DSR", "Benjamini-Hochberg", "embargo", "nunca se baja"]:
         assert regla in texto, regla
+
+
+def test_mcp_del_proyecto_sin_servidores_al_arrancar():
+    """Cero tokens de MCP al iniciar: las herramientas del agente son CLIs (`financia2 market|broker|risk`)."""
+    mcp = json.loads((RAIZ / ".mcp.json").read_text(encoding="utf-8"))
+    assert mcp == {"mcpServers": {}}
+    settings = json.loads((RAIZ / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert settings.get("enableAllProjectMcpServers") is False
+
+
+def test_skills_del_agente_mantienen_las_reglas_de_seguridad():
+    analisis = (RAIZ / ".claude" / "skills" / "market-analysis" / "SKILL.md").read_text(encoding="utf-8")
+    for regla in ["--limit", "Parquet", "informativo", "query"]:
+        assert regla in analisis, regla
+    ejecucion = (RAIZ / ".claude" / "skills" / "safe-execution" / "SKILL.md").read_text(encoding="utf-8")
+    pasos = ["broker status", "risk check", "broker order", "log-trade", "close-all", "VALIDADA"]
+    for paso in pasos:
+        assert paso in ejecucion, paso
+    posiciones = [ejecucion.index(p) for p in pasos[:4]]
+    assert posiciones == sorted(posiciones), "el protocolo debe ir en orden: status → check → order → log"

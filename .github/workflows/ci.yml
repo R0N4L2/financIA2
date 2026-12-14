@@ -27,6 +27,12 @@ jobs:
         run: |
           financia2 validate-config
           financia2 doctor
+      - name: Herramientas del agente (sin red)
+        shell: bash
+        run: |
+          financia2 risk limits
+          financia2 broker status --market crypto --limit 5 || true
+          python scripts/agente/verificar_salida.py --max-tokens 400 < <(financia2 risk limits)
 
   windows-installer:
     runs-on: windows-latest
@@ -81,6 +87,41 @@ jobs:
           gzip -9 -c dashboard.html | base64 -w0
           echo
           echo "DASHBOARD_B64_END"
+
+  agente-datos-reales:
+    # market-cli con datos públicos reales: BTC/USDT (Coinbase; Binance bloquea IPs de EE. UU.) y SPY
+    # (Yahoo sin claves de Alpaca). Exige JSON válido y < 500 tokens. Informa, no bloquea el PR.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e ".[providers]"
+      - name: BTC/USDT (velas 1h)
+        run: financia2 market crypto-ohlcv BTC/USDT 1h --limit 20 --exchange coinbase | tee btc.json
+      - name: BTC/USDT < 500 tokens
+        run: python scripts/agente/verificar_salida.py --max-tokens 500 < btc.json
+      - name: SPY (velas diarias)
+        if: always()
+        run: financia2 market stock-ohlcv SPY 1d --limit 20 | tee spy.json
+      - name: SPY < 500 tokens
+        if: always()
+        run: python scripts/agente/verificar_salida.py --max-tokens 500 < spy.json
+      - name: Resumen intradía informativo (30m + 5m)
+        if: always()
+        run: financia2 market resumen --market crypto BTC/USDT --tf 30m --tf 5m --limit 100 --exchange coinbase
+      - name: Control de riesgo con cotización real (sin señal validada debe rechazar la compra)
+        if: always()
+        env:
+          FINANCIA2_EXCHANGE: coinbase
+        run: |
+          set +e
+          financia2 risk check --market crypto --symbol BTC/USDT --notional 100
+          code=$?
+          echo "exit=$code"
+          test "$code" -eq 2
 
   contenedores:
     # Imagen y compose con Docker Engine en Linux. Kiri usa la misma API, pero no se prueba aquí.

@@ -12,5 +12,6 @@
       "Read(**/*.duckdb.wal)",
       "Read(**/*.zip)"
     ]
-  }
+  },
+  "enableAllProjectMcpServers": false
 }

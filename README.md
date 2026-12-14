@@ -136,6 +136,12 @@ Cada señal pasa por un jurado de cinco especialistas (tendencia, estadístico, 
 
 Antes de cualquier uso real futuro se requerirá una implementación separada de broker real, un proceso formal de aprobación, secretos segregados, límites independientes, reconciliación y kill switch. No basta con cambiar una variable de entorno.
 
+### Herramientas del agente (paper/testnet)
+
+`financia2 market | broker | risk` dan a Claude Code datos y ejecución paper con salida JSON compacta;
+`broker order` aplica siempre el Risk Engine (5 % por posición, 2 % de pérdida diaria, CVaR, señal validada).
+Guía: `docs/operations/AGENTE_CLI.md`.
+
 ## 9. Migración desde FinancIA
 
 Ver `docs/migration/financia_v1_to_v2.md`. La migración debe conservar el dashboard y los conectores útiles, pero no copiar directamente los patrones antiguos de SQLite/Pandas ni el bucle Anthropic monolítico. Se recomienda portar las capacidades por adaptadores, no mover los archivos sin rediseño.
