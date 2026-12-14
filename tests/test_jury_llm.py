@@ -123,7 +123,7 @@ def test_request_shape_is_cacheable_and_has_no_sampling_params():
     _, _ = run_one(Stance.A_FAVOR, 0.8, client)
     first, second = client.calls
     assert first["model"] == "claude-opus-5-5"
-    assert first["max_tokens"] == 1024
+    assert first["max_tokens"] == 4096
     assert first["output_config"] == {"effort": "low"}
     assert first["output_format"] is llm.LLMVoteModel
     assert first["system"][0]["cache_control"] == {"type": "ephemeral"}

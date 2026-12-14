@@ -43,5 +43,6 @@
 - Cada señal añade ~290 tokens de contexto en total (frente a ~6.100 del informe completo) y
   milisegundos de cómputo con reglas.
 - Con Claude: ~550-600 tokens de entrada por jurado (~3.000 por señal) más la salida; el prompt de
-  sistema (~330 tokens) es estable byte a byte, pero probablemente quede bajo el mínimo cacheable.
+  sistema (~330 tokens) es estable byte a byte y lleva `cache_control`, pero queda bajo el mínimo
+  cacheable de Opus 5.5 (512): hoy no se cachea. `max_tokens` 4096 porque el razonamiento cuenta dentro.
 - El Risk Engine no cambia y sigue validando cada orden paper.

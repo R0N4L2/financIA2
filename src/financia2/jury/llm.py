@@ -56,7 +56,7 @@ OUTCOME_FALLBACK = "respaldo_reglas"
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "low"
-DEFAULT_MAX_TOKENS = 1024
+DEFAULT_MAX_TOKENS = 4096  # thinking is always on and counts here; only generated tokens are billed
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_RETRIES = 1
 _EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -170,7 +170,10 @@ _INSTRUCTIONS = (
 
 
 def system_prompt(juror: Juror) -> str:
-    """Texto de sistema estable por jurado (sin marcas de tiempo: se puede cachear)."""
+    """Texto de sistema estable por jurado (sin marcas de tiempo).
+
+    Lleva ``cache_control``, pero hoy (~330 tokens) queda por debajo del mínimo cacheable del modelo
+    (512 en Opus 5.5): no se cachea y ``tokens_cache_leidos`` será 0. Empezará a servir si la persona crece."""
     persona = str(getattr(juror, "persona", "") or "").strip()
     return f"{persona}\nRol en el jurado: {juror.title} ({juror.name}).\n\n{_INSTRUCTIONS}"
 
