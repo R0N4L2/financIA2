@@ -73,3 +73,11 @@ jobs:
           name: dashboard-datos-reales
           path: dashboard.html
           if-no-files-found: ignore
+      - name: Copia del dashboard en el log (para vistas previas sin descargar artefactos)
+        if: always()
+        run: |
+          test -f dashboard.html || exit 0
+          echo "DASHBOARD_B64_BEGIN"
+          gzip -9 -c dashboard.html | base64 -w0
+          echo
+          echo "DASHBOARD_B64_END"
