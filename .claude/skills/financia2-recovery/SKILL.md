@@ -1,6 +1,6 @@
 ---
 name: financia2-recovery
-description: Diagnosticar y reparar errores de FinancIA2: dependencias, DuckDB, Data Lake, agentes o paper trading.
+description: Diagnosticar y reparar fallos de FinancIA2 (dependencias, DuckDB, Data Lake, paper trading).
 ---
 
 # Recuperación autónoma
