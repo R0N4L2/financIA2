@@ -22,6 +22,10 @@ No necesita administrador, no borra datos y puedes ejecutarlo de nuevo cuantas v
 
 No necesitas abrir PowerShell, instalar Python manualmente, activar entornos, editar archivos ni copiar mensajes de error.
 
+### Opcional: contenedores (Kiri o Docker)
+
+Para empezar, usa la opción A o B de arriba: el instalador de doble clic sigue siendo el camino recomendado. Existe una forma alternativa con contenedores (Kiri o Docker), pensada para configuraciones más técnicas; no la necesitas. Si te interesa, pídele a Claude Code que te la explique: te pedirá permiso antes de instalar nada. Detalles en [`docs/operations/CONTENEDORES.md`](docs/operations/CONTENEDORES.md).
+
 ## Ver el dashboard
 
 Haz doble clic en **`ABRIR_DASHBOARD.bat`**. Actualiza las señales con datos públicos de mercado y abre el panel en tu navegador. Es un archivo local: no abre puertos ni envía datos a ningún lado.

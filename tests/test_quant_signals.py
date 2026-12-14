@@ -39,7 +39,13 @@ def synthetic_ohlcv(n: int = 1600, seed: int = 7, drift: float = 0.0004) -> pl.D
 
 def _perturb_after(frame: pl.DataFrame, k: int) -> pl.DataFrame:
     factor = pl.when(pl.int_range(pl.len()) >= k).then(1.5).otherwise(1.0)
-    return frame.with_columns([(pl.col(c) * factor).alias(c) for c in ("open", "high", "low", "close")])
+    cols = [c for c in ("open", "high", "low", "close", "ref_close") if c in frame.columns]
+    return frame.with_columns([(pl.col(c) * factor).alias(c) for c in cols])
+
+
+def with_reference(frame: pl.DataFrame, seed: int = 11) -> pl.DataFrame:
+    ref = synthetic_ohlcv(frame.height, seed=seed).get_column("close")
+    return frame.with_columns(ref.alias("ref_close"))
 
 
 def test_indicators_are_causal():
@@ -53,10 +59,15 @@ def test_indicators_are_causal():
 @pytest.mark.parametrize("name", list(STRATEGIES))
 def test_strategies_have_no_lookahead(name):
     spec = STRATEGIES[name]
-    frame = synthetic_ohlcv(600)
-    changed = _perturb_after(frame, 450)
+    if spec.optional_module:
+        pytest.importorskip(spec.optional_module)
+    frame = with_reference(synthetic_ohlcv(1200))
+    changed = _perturb_after(frame, 950)
     for params in spec.candidates():
-        assert np.array_equal(spec.bias(frame, params)[:450], spec.bias(changed, params)[:450])
+        base = spec.bias(frame, params)
+        assert np.array_equal(base[:950], spec.bias(changed, params)[:950])
+        assert base.shape == (frame.height,) and np.all(np.isfinite(base))
+        assert base.min() >= -1 and base.max() <= 1
 
 
 def test_backtest_executes_next_open_and_charges_costs():
@@ -95,7 +106,9 @@ def test_walk_forward_holdout_is_untouched():
     assert [f["selected"] for f in a.folds] == [f["selected"] for f in b.folds]
     assert a.oos == b.oos
     assert a.selected_for_holdout == b.selected_for_holdout
-    assert a.n_trials == sum(1 for s in STRATEGIES.values() for _ in s.candidates())
+    assert a.n_trials == sum(1 for s in STRATEGIES.values() if s.available(frame) for _ in s.candidates())
+    assert "cross_asset_riskoff" not in a.universe  # needs a reference market
+    assert 1 <= a.effective_trials <= a.n_trials
 
 
 def test_walk_forward_rejects_insufficient_data():
@@ -105,7 +118,7 @@ def test_walk_forward_rejects_insufficient_data():
 
 def test_promotion_gate_rejects_missing_metrics():
     failures = PromotionCriteria().evaluate({"psr": None, "sharpe": None, "trades": 0}, {}, {"sharpe": None})
-    assert len(failures) == 4
+    assert len(failures) == 5  # PSR, DSR, Sharpe, holdout, trades
 
 
 def test_incomplete_bar_dropped_and_rounding_reconciled():
@@ -177,3 +190,79 @@ def test_ccxt_history_skips_windows_before_listing():
     frame = provider.fetch_ohlcv_history("NEW/USD", "1d", bars=2500)
     assert frame.height == 900
     assert frame["timestamp"].is_sorted()
+
+
+def test_fractional_exposure_pays_costs_on_exposure_change():
+    from financia2.quant.backtest import positions_from_bias as pfb
+
+    held = pfb(np.array([0.5, 1.0, -1.0, 0.0]))
+    assert held.tolist() == [0.0, 0.5, 1.0, 0.0]  # clipped to [0, 1], shifted one bar
+    open_ = np.array([100.0, 100.0, 100.0, 100.0])
+    close = np.array([100.0, 110.0, 110.0, 100.0])
+    r = bar_returns(open_, close, held, CostModel(fees_bps=10, slippage_bps=0))
+    assert r[1] == pytest.approx((1 - 0.5 * 0.001) * (1 + 0.5 * 0.10) - 1)
+    trades = trade_returns(r, held)
+    assert len(trades) == 1  # scaling in is one episode, not two trades
+
+
+def test_effective_trials_and_expected_max():
+    from financia2.quant.backtest import effective_trials, expected_max_sharpe
+
+    rng = np.random.default_rng(3)
+    iid = rng.normal(size=(5000, 6))
+    assert effective_trials(iid) == pytest.approx(6, rel=0.05)
+    same = np.repeat(rng.normal(size=(5000, 1)), 6, axis=1)
+    assert effective_trials(same) == pytest.approx(1, rel=1e-6)
+    sharpes = [0.01, 0.02, 0.03, 0.04]
+    assert expected_max_sharpe(sharpes, 10) > expected_max_sharpe(sharpes, 2) > 0
+
+
+def test_benjamini_hochberg_matches_hand_computation():
+    from financia2.quant.study import benjamini_hochberg
+
+    p = {"a": 0.01, "b": 0.03, "c": 0.04, "d": 0.041, "e": 0.2, "f": 0.5}
+    assert benjamini_hochberg(p, q=0.10) == {"a", "b", "c", "d"}
+    assert benjamini_hochberg({"a": 0.5, "b": 0.9}, q=0.10) == set()
+
+
+def test_reference_join_uses_only_known_closes():
+    from financia2.quant.study import attach_reference
+
+    frame = synthetic_ohlcv(10)
+    ref = synthetic_ohlcv(10, seed=5).with_columns(pl.col("timestamp") + timedelta(hours=5))
+    joined = attach_reference(frame, ref)
+    assert joined["ref_close"][0] is None  # first reference close comes 5 hours later
+    assert joined["ref_close"][1] == pytest.approx(ref["close"][0])
+
+
+def test_walk_forward_counts_every_registered_strategy_as_a_trial():
+    from financia2.quant.strategies import UNIVERSES
+    from financia2.quant.walk_forward import DEFAULT_UNIVERSE, EXTRA_SELECTION_PROCEDURES
+
+    frame = with_reference(synthetic_ohlcv(2000))
+    kwargs = dict(bars_per_year=365, costs=CostModel(), train_bars=600, test_bars=100)
+    narrow = run_walk_forward(frame, strategies=["tsmom"], **kwargs)
+    assert narrow.universe == ["tsmom"]
+    available = [s for s in STRATEGIES.values() if s.available(frame)]
+    assert narrow.n_trials == sum(1 for s in available for _ in s.candidates())
+    assert narrow.effective_trials >= len(available) + EXTRA_SELECTION_PROCEDURES
+    default = run_walk_forward(frame, **kwargs)
+    assert set(default.universe) == set(UNIVERSES[DEFAULT_UNIVERSE])
+    assert default.oos_returns.size == default.oos_span[1] - default.oos_span[0]
+
+
+def test_live_signal_reports_fractional_exposure():
+    from financia2.signals import service
+
+    frame = synthetic_ohlcv(2000)
+    now = frame["timestamp"][-1] + timedelta(days=1, hours=1)
+    settings = {"research": {"final_test_fraction": 0.15}, "trading": {"fees_bps": 10, "slippage_bps": 5},
+                "risk": {"max_position_fraction": 0.1}, "market_data": {}}
+    report = service.build_signal(frame, symbol="SYN/USD", asset_class="crypto", timeframe="1d",
+                                  settings=settings, now=now, train_bars=600, test_bars=100,
+                                  reference=synthetic_ohlcv(2000, seed=9))
+    assert 0.0 <= report["target_exposure"] <= 1.0
+    assert (report["target_exposure"] > 0) == (report["action"] in {"COMPRAR", "MANTENER"})
+    assert report["strategy_universe"] == "robust"
+    assert "cross_asset_riskoff" in report["validation"]["strategy_universe"]
+    assert report["direction"] in {"CALL (alcista)", "PUT (bajista)", "NEUTRAL"}

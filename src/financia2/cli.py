@@ -61,6 +61,9 @@ def _print_signal(report: dict) -> None:
     print(f"  Estrategia: {report['strategy_label']} {escape('[' + report['strategy'] + ']')}")
     print(f"  Cierre: {report['close']}  ·  Stop sugerido (2 ATR): {report['stop_price']}"
           f"  ·  Tamaño sugerido: {report['suggested_fraction']:.1%} del capital")
+    if report.get("target_exposure") is not None:
+        print(f"  Exposición objetivo de la estrategia: {report['target_exposure']:.0%}"
+              f" (antes {report.get('previous_exposure', 0):.0%})")
     table = Table("Métrica", "Estrategia OOS", "Comprar y mantener OOS", "Estrategia holdout", "B&H holdout")
     for key, label, fmt in (("total_return", "Retorno total", "{:.1%}"), ("cagr", "CAGR", "{:.1%}"),
                             ("sharpe", "Sharpe", "{:.2f}"), ("max_drawdown", "Caída máxima", "{:.1%}"),
@@ -70,76 +73,195 @@ def _print_signal(report: dict) -> None:
     print(table)
     psr = v["oos"].get("psr")
     dsr = v.get("deflated_sharpe_oos")
-    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas): "
-          f"{'—' if dsr is None else f'{dsr:.2f}'}")
+    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas, "
+          f"{v.get('effective_trials', '?')} efectivas): {'—' if dsr is None else f'{dsr:.2f}'}")
     for failure in v["failures"]:
         print(f"  [yellow]• No validada: {failure}[/yellow]")
 
 
+SYMBOLS_HELP = "Ej.: BTC/USDT SPY. Vacío = FINANCIA2_SIMBOLOS o la watchlist de settings.yaml"
+
+
 @app.command("senales")
 def senales(
-    symbols: list[str] = typer.Argument(None, help="Ej.: BTC/USDT SPY. Vacío = watchlist de settings.yaml"),
+    symbols: list[str] = typer.Argument(None, help=SYMBOLS_HELP, envvar="FINANCIA2_SIMBOLOS"),
     timeframe: str = typer.Option("1d", help="Temporalidad de las velas"),
-    bars: int = typer.Option(2500, help="Velas de historia a descargar"),
+    bars: int = typer.Option(8000, help="Velas de historia a descargar (más historia = validación más fiable)"),
     csv: Path = typer.Option(None, help="Usar un CSV OHLCV local en vez de descargar (un solo símbolo)"),
-    exchange: str = typer.Option(None, help="Exchange CCXT para cripto (por defecto el de settings.yaml)"),
+    exchange: str = typer.Option(None, help="Exchange CCXT para cripto (por defecto el de settings.yaml)",
+                                 envvar="FINANCIA2_EXCHANGE"),
+    fuente: str = typer.Option("descarga", help="'descarga' (Internet) o 'lake' (solo datos ya ingeridos)"),
     guardar: bool = typer.Option(True, help="Guardar en DuckDB y en el Data Lake"),
     as_json: bool = typer.Option(False, "--json", help="Imprimir el informe completo en JSON"),
 ) -> None:
     """Genera señales COMPRAR/VENDER validadas con walk-forward (solo modo paper)."""
     import json
 
+    from financia2 import jobs
+
+    settings = load_settings()
+    jobs.apply_exchange(settings, exchange)
+    symbols = jobs.resolve_symbols(symbols, settings)
+
+    def show(report: dict) -> None:
+        if as_json:
+            print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+        else:
+            _print_signal(report)
+
+    try:
+        result = jobs.run_signals(settings, symbols, timeframe=timeframe, bars=bars, source=fuente, csv=csv,
+                                  save=guardar, on_report=show, log=lambda m: print(f"[red]{m}[/red]"))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    print("\n[yellow]Modo paper: estas señales no envían órdenes. Rentabilidad pasada no garantiza "
+          "rentabilidad futura.[/yellow]")
+    if result.failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("ingesta")
+def ingesta(
+    symbols: list[str] = typer.Argument(None, help=SYMBOLS_HELP, envvar="FINANCIA2_SIMBOLOS"),
+    timeframe: str = typer.Option("1d", help="Temporalidad de las velas"),
+    bars: int = typer.Option(2500, help="Velas de historia a descargar"),
+    exchange: str = typer.Option(None, help="Exchange CCXT para cripto", envvar="FINANCIA2_EXCHANGE"),
+    csv: Path = typer.Option(None, help="Importar un CSV OHLCV local en vez de descargar (un solo símbolo)"),
+    venue: str = typer.Option("local", help="Nombre de la fuente para datos importados con --csv"),
+) -> None:
+    """Descarga datos públicos al Data Lake (Bronze NDJSON + Silver Parquet). No abre DuckDB."""
+    from financia2 import jobs
+
+    settings = load_settings()
+    jobs.apply_exchange(settings, exchange)
+    try:
+        result = jobs.run_ingest(settings, jobs.resolve_symbols(symbols, settings), timeframe=timeframe,
+                                 bars=bars, csv=csv, venue=venue)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if result.failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("ciclo")
+def ciclo(
+    tarea: str = typer.Argument(..., help="ingesta | senales"),
+    symbols: list[str] = typer.Argument(None, help=SYMBOLS_HELP, envvar="FINANCIA2_SIMBOLOS"),
+    cada_minutos: float = typer.Option(360, help="Minutos entre ejecuciones", envvar="FINANCIA2_INTERVALO_MINUTOS"),
+    una_vez: bool = typer.Option(False, help="Ejecutar una sola vez y salir"),
+    timeframe: str = typer.Option("1d", help="Temporalidad de las velas"),
+    bars: int = typer.Option(2500, help="Velas de historia (solo ingesta)"),
+    exchange: str = typer.Option(None, help="Exchange CCXT para cripto", envvar="FINANCIA2_EXCHANGE"),
+    salida_dashboard: Path = typer.Option(None, help="HTML del dashboard (senales). Por defecto data/runtime"),
+) -> None:
+    """Ejecuta la ingesta o las señales de forma periódica (servicio de contenedor). Solo modo paper.
+
+    'senales' lee únicamente el Data Lake, por lo que funciona sin conexión a Internet."""
+    from financia2 import jobs
+
+    if tarea not in jobs.TASKS:
+        raise typer.BadParameter(f"tarea debe ser una de: {', '.join(jobs.TASKS)}")
+    settings = load_settings()
+    if settings["trading"]["mode"] != "paper" or settings["trading"]["real_trading_enabled"]:
+        raise typer.BadParameter("El ciclo programado solo funciona en modo paper")
+    jobs.apply_exchange(settings, exchange)
+    symbols = jobs.resolve_symbols(symbols, settings)
+    target = salida_dashboard or Path(settings["storage"]["runtime_root"]) / "dashboard.html"
+
+    def work() -> jobs.JobResult:
+        if tarea == "ingesta":
+            return jobs.run_ingest(settings, symbols, timeframe=timeframe, bars=bars)
+        result = jobs.run_signals(settings, symbols, timeframe=timeframe, source="lake",
+                                  on_report=lambda r: print(f"{r['symbol']}: {r['action']} ({r['status']})"))
+        try:  # render even when some symbols failed: the others are still worth showing
+            path, count = jobs.render_dashboard(settings, target)
+            print(f"Dashboard actualizado: {path} ({count} señales)")
+        except Exception as exc:
+            result.errors.append(f"dashboard: {exc}")
+        return result
+
+    print(f"[bold]Ciclo {tarea}[/bold]: {' '.join(symbols)} · cada {cada_minutos:g} min · modo paper")
+    last = jobs.run_cycle(tarea, work, beat=jobs.heartbeat_path(settings, tarea),
+                          interval_minutes=cada_minutos, once=una_vez)
+    if una_vez and last.failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("ciclo-estado")
+def ciclo_estado(tarea: str = typer.Argument(..., help="ingesta | senales")) -> None:
+    """Healthcheck: sale con código 1 si el último ciclo falló, está atrasado o colgado."""
+    from financia2 import jobs
+
+    if tarea not in jobs.TASKS:
+        raise typer.BadParameter(f"tarea debe ser una de: {', '.join(jobs.TASKS)}")
+    healthy, message = jobs.check_heartbeat(jobs.heartbeat_path(load_settings(), tarea))
+    print(f"{tarea}: {message}")
+    if not healthy:
+        raise typer.Exit(code=1)
+
+
+@app.command("servir-dashboard")
+def servir_dashboard(
+    directorio: Path = typer.Option(None, help="Carpeta con index.html (por defecto data/web)"),
+    host: str = typer.Option("127.0.0.1", help="Interfaz de escucha. Fuera de un contenedor deja 127.0.0.1"),
+    puerto: int = typer.Option(8050, help="Puerto HTTP"),
+) -> None:
+    """Sirve el dashboard estático (solo lectura, sin listados de carpetas)."""
+    from financia2 import jobs
+
+    folder = directorio or Path(load_settings()["storage"]["root"]) / "web"
+    server = jobs.make_dashboard_server(folder, host, puerto)
+    print(f"Dashboard en http://{'127.0.0.1' if host in {'0.0.0.0', '::'} else host}:{puerto}/ (Ctrl+C para salir)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+@app.command("estudio")
+def estudio(
+    datos: Path = typer.Option(..., help="Carpeta con un Parquet por símbolo y manifest.json (snapshot)"),
+    salida: Path = typer.Option(Path("data/research/estudio"), help="Carpeta donde guardar JSON y Markdown"),
+    max_velas: int = typer.Option(0, help="Usar solo las últimas N velas (0 = toda la historia)"),
+) -> None:
+    """Estudio de investigación: todas las familias de estrategias en todos los símbolos (solo lectura)."""
+    import json
+
     import polars as pl
 
-    from financia2.data.lake import MedallionLake
+    from financia2.quant.backtest import CostModel
+    from financia2.quant.study import run_study, study_markdown
     from financia2.signals import service
 
     settings = load_settings()
-    md = settings["market_data"]
-    if exchange:
-        md["default_crypto_exchange"] = exchange
-    symbols = symbols or (md.get("crypto_watchlist", [])[:2] + md.get("etf_watchlist", [])[:1])
-    if csv and len(symbols) != 1:
-        raise typer.BadParameter("--csv requiere exactamente un símbolo")
-    store = lake = None
-    if guardar:
-        storage = settings["storage"]
-        store = DuckDBStore(storage["duckdb_path"], storage["duckdb_memory_limit"], storage["duckdb_threads"])
-        lake = MedallionLake(storage["lake_root"])
-    errors = 0
-    try:
-        for symbol in symbols:
-            asset_class = service.asset_class_for(symbol, settings)
-            try:
-                if csv:
-                    raw = pl.read_csv(csv, try_parse_dates=True)
-                    raw = raw.with_columns(pl.col("timestamp").dt.replace_time_zone("UTC")
-                                           if raw.schema["timestamp"] == pl.Datetime else pl.col("timestamp"))
-                    source, venue = "csv", "local"
-                else:
-                    raw, source, venue = service.fetch_market_data(
-                        symbol, asset_class=asset_class, timeframe=timeframe, settings=settings, bars=bars)
-                clean = service.prepare_frame(raw, timeframe)
-                report = service.build_signal(clean, symbol=symbol, asset_class=asset_class,
-                                              timeframe=timeframe, settings=settings)
-                if store and lake:
-                    service.ingest(raw, clean, lake, symbol=symbol, asset_class=asset_class,
-                                   timeframe=timeframe, source=source, venue=venue)
-                    service.persist_signal(report, store, lake)
-                if as_json:
-                    print(json.dumps(report.data, indent=2, ensure_ascii=False, default=str))
-                else:
-                    _print_signal(report.data)
-            except Exception as exc:  # one bad symbol must not hide the others
-                errors += 1
-                print(f"[red]{symbol}: {exc}[/red]")
-    finally:
-        if store:
-            store.close()
-    print("\n[yellow]Modo paper: estas señales no envían órdenes. Rentabilidad pasada no garantiza "
-          "rentabilidad futura.[/yellow]")
-    if errors:
-        raise typer.Exit(code=1)
+    research, trading = settings["research"], settings["trading"]
+    manifest = json.loads((datos / "manifest.json").read_text(encoding="utf-8"))
+    frames = {symbol: service.prepare_frame(pl.read_parquet(datos / meta["file"]), "1d")
+              for symbol, meta in manifest.items() if isinstance(meta, dict) and "file" in meta}
+    if not frames:
+        raise typer.BadParameter(f"No hay datos utilizables en {datos}")
+
+    def asset_class(symbol: str) -> str:
+        return service.asset_class_for(symbol, settings)
+
+    study = run_study(
+        frames, asset_class_of=asset_class,
+        bars_per_year_of=lambda symbol: service.bars_per_year_for(asset_class(symbol), settings),
+        costs=CostModel(float(trading.get("fees_bps", 10.0)), float(trading.get("slippage_bps", 5.0))),
+        train_bars=int(research.get("walk_forward_train_bars", 1000)),
+        test_bars=int(research.get("walk_forward_test_bars", 126)),
+        holdout_fraction=float(research.get("final_test_fraction", 0.15)),
+        max_bars=max_velas or None,
+    )
+    salida.mkdir(parents=True, exist_ok=True)
+    suffix = f"_{max_velas}" if max_velas else "_completo"
+    (salida / f"estudio{suffix}.json").write_text(json.dumps(study, indent=2, ensure_ascii=False, default=str),
+                                                 encoding="utf-8")
+    markdown = study_markdown(study)
+    (salida / f"estudio{suffix}.md").write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
 
 
 @app.command("dashboard")
@@ -150,21 +272,13 @@ def dashboard(
     """Genera el dashboard local (HTML estático: sin servidor ni puertos abiertos)."""
     import webbrowser
 
-    from financia2.dashboard.data import load_dashboard_data
-    from financia2.dashboard.render import render_html
+    from financia2 import jobs
 
     settings = load_settings()
-    storage = settings["storage"]
-    store = DuckDBStore(storage["duckdb_path"], storage["duckdb_memory_limit"], storage["duckdb_threads"])
-    try:
-        data = load_dashboard_data(store, account_id=settings["trading"].get("default_account", "primary-paper"))
-    finally:
-        store.close()
-    target = Path(salida) if salida else Path(storage["runtime_root"]) / "dashboard.html"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(render_html(data), encoding="utf-8")
-    print(f"[green]Dashboard generado:[/green] {target} ({len(data['signals'])} señales)")
-    if not data["signals"]:
+    target = Path(salida) if salida else Path(settings["storage"]["runtime_root"]) / "dashboard.html"
+    target, count = jobs.render_dashboard(settings, target)
+    print(f"[green]Dashboard generado:[/green] {target} ({count} señales)")
+    if not count:
         print("[yellow]Aún no hay señales. Ejecuta primero: financia2 senales[/yellow]")
     if abrir:
         webbrowser.open(target.resolve().as_uri())

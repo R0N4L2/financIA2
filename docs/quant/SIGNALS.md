@@ -23,7 +23,7 @@ Sin símbolos usa la watchlist de `config/settings.yaml`. Solo modo paper: no en
 1. Datos públicos de solo lectura: CCXT (cripto, paginado) o Yahoo Finance (acciones/ETF, **precios ajustados** por splits y dividendos).
 2. Calidad: se elimina la vela aún abierta, se corrigen redondeos mínimos de high/low, `validate_ohlcv` rechaza el resto, se reportan huecos y frescura. Datos desactualizados → SOLO INFORMATIVA.
 3. Bronze (NDJSON tal como llegó) y Silver (Parquet validado).
-4. Estrategias deterministas (24 combinaciones): cruce de EMAs, ruptura Donchian, reversión RSI con filtro de tendencia. Todas causales; tests de no-lookahead.
+4. Estrategias deterministas registradas en `quant/strategies.py` (44 combinaciones en 13 familias): las de temporización del PR 3 (EMAs, Donchian, RSI), las familias robustas (momentum de serie temporal, conjunto de tendencias, control de volatilidad, filtro de régimen, risk-off con mercado de referencia BTC/SPY) y las de ML/estadística (logística regularizada, gradient boosting, HMM, tendencia bayesiana). La señal en vivo **selecciona solo entre las familias robustas** (`research.strategy_universe`, por defecto `robust`); todas cuentan como pruebas para el Sharpe deflactado. Detalle y resultados: [STRATEGY_RESEARCH.md](STRATEGY_RESEARCH.md).
 5. Backtest: decisión al cierre de t, ejecución en la apertura de t+1, comisión + slippage sobre turnover, gap nocturno modelado.
 6. Walk-forward con ventana móvil (train 1000 / test 126 barras por defecto) sobre el 85 % inicial. Cada fold elige por Sharpe *de entrenamiento* y opera el tramo siguiente; los tramos de test concatenados forman la curva OOS.
 7. Holdout final (15 %) nunca usado para seleccionar: se evalúa una sola vez.
@@ -33,19 +33,21 @@ Sin símbolos usa la watchlist de `config/settings.yaml`. Solo modo paper: no en
 ## Criterios de promoción (`PromotionCriteria`)
 
 - PSR fuera de muestra ≥ 0,90 (probabilidad de que el Sharpe real sea > 0, corrige asimetría y curtosis).
+- **Sharpe deflactado (DSR) ≥ 0,90**: el mismo PSR pero contra el Sharpe que se esperaría del mejor de N intentos por azar. N = número efectivo de pruebas (participation ratio de la matriz de correlación de todas las estrategias registradas, con mínimo = nº de familias + 3 procedimientos de selección comparados), medido en el mismo tramo fuera de muestra y nunca en el holdout.
 - Sharpe anualizado fuera de muestra ≥ 0,30.
 - Sharpe del holdout > 0.
 - Al menos 5 operaciones fuera de muestra.
 - Caída máxima fuera de muestra no peor que comprar y mantener.
 
-Se reporta además el **Sharpe deflactado** (DSR) frente al número de combinaciones probadas, para controlar el sesgo por pruebas múltiples.
+Se reporta además el DSR con N bruto (sin corregir por correlación) como referencia.
 
 ## Tamaño sugerido
 
-Solo si la señal está VALIDADA: riesgo del 1 % del capital con stop a 2 ATR, limitado por `risk.max_position_fraction`. La orden, si se envía al Paper Broker, pasa igualmente por el Risk Engine.
+Solo si la señal está VALIDADA: riesgo del 1 % del capital con stop a 2 ATR, limitado por `risk.max_position_fraction`, multiplicado por la **exposición objetivo** de la estrategia (0–100 %, en pasos de 25 %) y limitado además por el **riesgo de cola**: la pérdida esperada en el peor 1 % de los días (CVaR 99 % a 1 día) de la posición no puede superar `risk.max_position_cvar_fraction` (0,5 % del capital). El CVaR se estima con bootstrap estacionario por bloques y con un modelo Student-t bayesiano ajustado por MCMC (se usa el más conservador). El informe incluye la sección `risk` con VaR/CVaR a 1 y 10 días, intervalos de confianza de Sharpe, CAGR y caída máxima, y los diagnósticos del MCMC (R-hat, ESS). La orden, si se envía al Paper Broker, pasa igualmente por el Risk Engine, que aplica el mismo límite de CVaR cuando recibe la estimación (`cvar_99_1d`).
 
 ## Limitaciones conocidas
 
-- Solo spot largo/plano; sin opciones reales ni cortos.
+- Solo spot largo/plano (exposición 0–100 %); sin opciones reales ni cortos.
+- Las exposiciones fraccionales suponen reajuste diario al peso objetivo sin coste por deriva (impacto medido: ~7 pb en 16 años).
 - Sin calendario de mercado explícito para acciones (los huecos de fin de semana se toleran en la frescura).
 - Un backtest positivo no demuestra rentabilidad futura.
