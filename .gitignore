@@ -24,3 +24,4 @@ htmlcov/
 Thumbs.db
 *.egg-info/
 .env.contenedores
+.claude/settings.local.json

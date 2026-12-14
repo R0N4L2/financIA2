@@ -39,7 +39,10 @@ class PaperBroker:
     def place_order(self, intent: OrderIntent, *, portfolio_equity: float,
                     gross_exposure: float, current_position_value: float | None = None,
                     spread_bps: float = 0.0,
-                    market_data_age_seconds: float = 0.0) -> dict:
+                    market_data_age_seconds: float = 0.0,
+                    cvar_99_1d: float | None = None) -> dict:
+        """``cvar_99_1d``: optional 1-day 99% CVaR per unit notional (e.g. the signal report's
+        ``risk.cvar_99_1d_used``); when given, the Risk Engine also enforces the tail-risk limit."""
         base, quote = intent.symbol.split("/", maxsplit=1) if "/" in intent.symbol else ("", "")
         if not base or not quote:
             return {"status": "REJECTED", "reasons": ["INVALID_SYMBOL"]}
@@ -54,7 +57,7 @@ class PaperBroker:
             equity=portfolio_equity, cash=cash, base_balance=base_balance,
             current_position_value=current_position_value, gross_exposure=gross_exposure,
             spread_bps=spread_bps,
-            market_data_age_seconds=market_data_age_seconds,
+            market_data_age_seconds=market_data_age_seconds, cvar_99_1d=cvar_99_1d,
         )
         decision = self.risk_engine.evaluate(intent, context)
         if decision.decision != Decision.APPROVE:

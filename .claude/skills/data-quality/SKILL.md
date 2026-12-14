@@ -1,6 +1,6 @@
 ---
 name: data-quality
-description: Validar datos financieros, contratos, linaje y capas Medallion.
+description: Validar datos OHLCV, contratos de esquema, linaje y capas Medallion Bronze/Silver/Gold.
 ---
 
 # Data Quality

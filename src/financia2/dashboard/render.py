@@ -277,6 +277,8 @@ def _signal_card(sig: Mapping[str, Any], idx: int) -> str:
         ("Precio de cierre", _fmt_price(sig.get("close"))),
         ("Stop (2 ATR)", _fmt_price(sig.get("stop_price"))),
         ("Tamaño sugerido", _fmt_pct(sig.get("suggested_fraction")) + " del capital"),
+        *([("Exposición objetivo", _fmt_pct(sig.get("target_exposure")))]
+          if sig.get("target_exposure") is not None else []),
         ("Estrategia", _e(sig.get("strategy_label") or sig.get("strategy"))),
         ("Vela analizada", _fmt_ts(sig.get("bar_timestamp"))),
         ("Marco temporal", _e(sig.get("timeframe"))),

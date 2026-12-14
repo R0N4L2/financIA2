@@ -221,3 +221,28 @@ def test_cli_offline_cycle(tmp_path, monkeypatch):
     assert out.exists()
     res = runner.invoke(app, ["ciclo-estado", "senales"])
     assert res.exit_code == 0, res.output
+
+
+def test_offline_signals_use_reference_market_from_lake(tmp_path):
+    """The risk-off reference (BTC for crypto) is read from the lake once and passed to the signal."""
+    settings = _settings(tmp_path)
+    for symbol, seed in (("SYN/USDT", 7), ("BTC/USDT", 11)):
+        csv = _write_csv(synthetic_ohlcv(1800, seed=seed), tmp_path / f"{seed}.csv")
+        assert jobs.run_ingest(settings, [symbol], csv=csv, log=lambda _: None).ok == 1
+    reports, logs = [], []
+    result = jobs.run_signals(settings, ["SYN/USDT", "BTC/USDT"], source="lake", save=False,
+                              on_report=reports.append, log=logs.append)
+    assert (result.ok, result.errors) == (2, []) and not logs
+    for report in reports:
+        assert "cross_asset_riskoff" in report["validation"]["strategy_universe"]
+
+
+def test_signals_without_reference_still_work(tmp_path):
+    settings = _settings(tmp_path)
+    csv = _write_csv(synthetic_ohlcv(1800), tmp_path / "demo.csv")
+    jobs.run_ingest(settings, ["SYN/USDT"], csv=csv, log=lambda _: None)
+    reports, logs = [], []
+    result = jobs.run_signals(settings, ["SYN/USDT"], source="lake", save=False, on_report=reports.append,
+                              log=logs.append)
+    assert result.ok == 1 and any("BTC/USDT" in m for m in logs)
+    assert "cross_asset_riskoff" not in reports[0]["validation"]["strategy_universe"]

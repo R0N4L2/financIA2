@@ -1,6 +1,6 @@
 ---
 name: risk-review
-description: Revisar controles pre-trade y seguridad del paper trading.
+description: Revisar Risk Engine, controles pre-trade y paper broker.
 ---
 
 # Risk Review

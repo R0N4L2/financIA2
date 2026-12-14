@@ -61,6 +61,9 @@ def _print_signal(report: dict) -> None:
     print(f"  Estrategia: {report['strategy_label']} {escape('[' + report['strategy'] + ']')}")
     print(f"  Cierre: {report['close']}  ·  Stop sugerido (2 ATR): {report['stop_price']}"
           f"  ·  Tamaño sugerido: {report['suggested_fraction']:.1%} del capital")
+    if report.get("target_exposure") is not None:
+        print(f"  Exposición objetivo de la estrategia: {report['target_exposure']:.0%}"
+              f" (antes {report.get('previous_exposure', 0):.0%})")
     table = Table("Métrica", "Estrategia OOS", "Comprar y mantener OOS", "Estrategia holdout", "B&H holdout")
     for key, label, fmt in (("total_return", "Retorno total", "{:.1%}"), ("cagr", "CAGR", "{:.1%}"),
                             ("sharpe", "Sharpe", "{:.2f}"), ("max_drawdown", "Caída máxima", "{:.1%}"),
@@ -70,8 +73,8 @@ def _print_signal(report: dict) -> None:
     print(table)
     psr = v["oos"].get("psr")
     dsr = v.get("deflated_sharpe_oos")
-    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas): "
-          f"{'—' if dsr is None else f'{dsr:.2f}'}")
+    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas, "
+          f"{v.get('effective_trials', '?')} efectivas): {'—' if dsr is None else f'{dsr:.2f}'}")
     for failure in v["failures"]:
         print(f"  [yellow]• No validada: {failure}[/yellow]")
 
@@ -83,7 +86,7 @@ SYMBOLS_HELP = "Ej.: BTC/USDT SPY. Vacío = FINANCIA2_SIMBOLOS o la watchlist de
 def senales(
     symbols: list[str] = typer.Argument(None, help=SYMBOLS_HELP, envvar="FINANCIA2_SIMBOLOS"),
     timeframe: str = typer.Option("1d", help="Temporalidad de las velas"),
-    bars: int = typer.Option(2500, help="Velas de historia a descargar"),
+    bars: int = typer.Option(8000, help="Velas de historia a descargar (más historia = validación más fiable)"),
     csv: Path = typer.Option(None, help="Usar un CSV OHLCV local en vez de descargar (un solo símbolo)"),
     exchange: str = typer.Option(None, help="Exchange CCXT para cripto (por defecto el de settings.yaml)",
                                  envvar="FINANCIA2_EXCHANGE"),
@@ -215,6 +218,50 @@ def servir_dashboard(
         pass
     finally:
         server.server_close()
+
+
+@app.command("estudio")
+def estudio(
+    datos: Path = typer.Option(..., help="Carpeta con un Parquet por símbolo y manifest.json (snapshot)"),
+    salida: Path = typer.Option(Path("data/research/estudio"), help="Carpeta donde guardar JSON y Markdown"),
+    max_velas: int = typer.Option(0, help="Usar solo las últimas N velas (0 = toda la historia)"),
+) -> None:
+    """Estudio de investigación: todas las familias de estrategias en todos los símbolos (solo lectura)."""
+    import json
+
+    import polars as pl
+
+    from financia2.quant.backtest import CostModel
+    from financia2.quant.study import run_study, study_markdown
+    from financia2.signals import service
+
+    settings = load_settings()
+    research, trading = settings["research"], settings["trading"]
+    manifest = json.loads((datos / "manifest.json").read_text(encoding="utf-8"))
+    frames = {symbol: service.prepare_frame(pl.read_parquet(datos / meta["file"]), "1d")
+              for symbol, meta in manifest.items() if isinstance(meta, dict) and "file" in meta}
+    if not frames:
+        raise typer.BadParameter(f"No hay datos utilizables en {datos}")
+
+    def asset_class(symbol: str) -> str:
+        return service.asset_class_for(symbol, settings)
+
+    study = run_study(
+        frames, asset_class_of=asset_class,
+        bars_per_year_of=lambda symbol: service.bars_per_year_for(asset_class(symbol), settings),
+        costs=CostModel(float(trading.get("fees_bps", 10.0)), float(trading.get("slippage_bps", 5.0))),
+        train_bars=int(research.get("walk_forward_train_bars", 1000)),
+        test_bars=int(research.get("walk_forward_test_bars", 126)),
+        holdout_fraction=float(research.get("final_test_fraction", 0.15)),
+        max_bars=max_velas or None,
+    )
+    salida.mkdir(parents=True, exist_ok=True)
+    suffix = f"_{max_velas}" if max_velas else "_completo"
+    (salida / f"estudio{suffix}.json").write_text(json.dumps(study, indent=2, ensure_ascii=False, default=str),
+                                                 encoding="utf-8")
+    markdown = study_markdown(study)
+    (salida / f"estudio{suffix}.md").write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
 
 
 @app.command("dashboard")

@@ -113,6 +113,32 @@ def run_signals(
     store = (DuckDBStore(storage["duckdb_path"], storage["duckdb_memory_limit"], storage["duckdb_threads"])
              if save else None)
     result = JobResult()
+    references: dict[str, pl.DataFrame | None] = {}
+
+    def reference_for(symbol: str, asset_class: str, clean: pl.DataFrame) -> pl.DataFrame | None:
+        """Risk-off reference market (BTC for crypto, SPY otherwise), fetched once per run.
+
+        Without it the families that need it are skipped; the signal still works."""
+        ref_symbol = service.reference_symbol_for(symbol, asset_class)
+        if ref_symbol == symbol:
+            return clean
+        if csv:
+            return None
+        if ref_symbol not in references:
+            ref_class = service.asset_class_for(ref_symbol, settings)
+            try:
+                if source == "lake":
+                    ref_raw, _, _ = service.load_from_lake(lake, ref_symbol, asset_class=ref_class,
+                                                           timeframe=timeframe, settings=settings)
+                else:
+                    ref_raw, _, _ = service.fetch_market_data(ref_symbol, asset_class=ref_class,
+                                                              timeframe=timeframe, settings=settings, bars=bars)
+                references[ref_symbol] = service.prepare_frame(ref_raw, timeframe)
+            except Exception as exc:
+                log(f"Sin mercado de referencia {ref_symbol}: {exc}")
+                references[ref_symbol] = None
+        return references[ref_symbol]
+
     try:
         for symbol in symbols:
             asset_class = service.asset_class_for(symbol, settings)
@@ -129,7 +155,8 @@ def run_signals(
                         symbol, asset_class=asset_class, timeframe=timeframe, settings=settings, bars=bars)
                 clean = service.prepare_frame(raw, timeframe)
                 report = service.build_signal(clean, symbol=symbol, asset_class=asset_class,
-                                              timeframe=timeframe, settings=settings)
+                                              timeframe=timeframe, settings=settings,
+                                              reference=reference_for(symbol, asset_class, clean))
                 if store is not None:
                     if fresh:
                         service.ingest(raw, clean, lake, symbol=symbol, asset_class=asset_class,
