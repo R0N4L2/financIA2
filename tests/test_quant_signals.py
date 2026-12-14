@@ -145,3 +145,35 @@ def test_signal_pipeline_persists(tmp_path):
     assert store.fetchone("SELECT count(*) FROM quant.signals")[0] == 1
     assert store.fetchone("SELECT count(*) FROM quant.experiments")[0] == 1
     store.close()
+
+
+class _FakeExchange:
+    """Venue that has no candles before a listing date and caps pages at 300 bars."""
+    DAY = 86_400_000
+
+    def __init__(self, now_ms: int, listed_ms: int):
+        self.now, self.listed = now_ms, listed_ms
+
+    def parse_timeframe(self, timeframe):
+        return 86_400
+
+    def milliseconds(self):
+        return self.now
+
+    def fetch_ohlcv(self, symbol, timeframe, since, limit):
+        start = max(since, self.listed)
+        end = min(since + 300 * self.DAY, self.now)
+        start = -(-start // self.DAY) * self.DAY
+        return [[t, 1.0, 1.0, 1.0, 1.0, 1.0] for t in range(start, end, self.DAY)]
+
+
+def test_ccxt_history_skips_windows_before_listing():
+    from financia2.data.providers.ccxt_provider import CCXTMarketDataProvider
+
+    day = _FakeExchange.DAY
+    now = 20_000 * day
+    listed = now - 900 * day
+    provider = CCXTMarketDataProvider(exchange=_FakeExchange(now, listed))
+    frame = provider.fetch_ohlcv_history("NEW/USD", "1d", bars=2500)
+    assert frame.height == 900
+    assert frame["timestamp"].is_sorted()

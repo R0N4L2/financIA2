@@ -62,4 +62,5 @@ jobs:
       - name: Señales cripto (Coinbase, Binance bloquea IPs de EE. UU.)
         run: financia2 senales BTC/USD ETH/USD SOL/USD --exchange coinbase --no-guardar
       - name: Señales ETF y acciones (Yahoo Finance)
+        if: always()
         run: financia2 senales SPY QQQ AAPL --no-guardar

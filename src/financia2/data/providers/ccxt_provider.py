@@ -6,7 +6,10 @@ import polars as pl
 class CCXTMarketDataProvider:
     """Read-only market-data adapter. It never places orders."""
 
-    def __init__(self, exchange_id: str = "binance", rate_limit: bool = True):
+    def __init__(self, exchange_id: str = "binance", rate_limit: bool = True, exchange: object | None = None):
+        if exchange is not None:  # dependency injection for tests
+            self.exchange = exchange
+            return
         try:
             import ccxt
         except ImportError as exc:
@@ -32,10 +35,18 @@ class CCXTMarketDataProvider:
         step_ms = int(self.exchange.parse_timeframe(timeframe) * 1000)
         since = self.exchange.milliseconds() - bars * step_ms
         rows: list[list] = []
-        for _ in range(max_pages):
+        empty_skips = 0
+        skip_ms = 300 * step_ms  # smallest common page cap, so no listed bar is jumped over
+        for _ in range(max_pages + 40):
             page = self.exchange.fetch_ohlcv(symbol, timeframe=timeframe, since=since, limit=page_limit)
             if not page:
-                break
+                # Some venues (e.g. Coinbase) return nothing for windows before the listing date:
+                # skip ahead one page window instead of giving up.
+                since += skip_ms
+                empty_skips += 1
+                if since > self.exchange.milliseconds() or empty_skips > 40:
+                    break
+                continue
             rows.extend(page)
             next_since = int(page[-1][0]) + step_ms
             if next_since <= since or len(page) < 2:
