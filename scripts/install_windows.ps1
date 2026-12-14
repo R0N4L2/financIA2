@@ -177,7 +177,7 @@ try {
         & $VenvPython -m financia2.cli doctor
         if ($LASTEXITCODE -ne 0) { throw 'El diagnóstico local reportó un error.' }
         if (-not $SkipTests) {
-            $pytestOut = & $VenvPython -m pytest -q -p no:cacheprovider 2>&1
+            $pytestOut = & $VenvPython -m pytest -p no:cacheprovider 2>&1
             $pytestCode = $LASTEXITCODE
             $pytestOut | ForEach-Object { Write-Host $_ }
             $TestSummary = (($pytestOut | Select-Object -Last 1) | Out-String).Trim()
