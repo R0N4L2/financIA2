@@ -5,12 +5,25 @@ from importlib.util import find_spec
 from pathlib import Path
 
 import typer
+from dotenv import load_dotenv
 from rich import print
 
-from financia2.config import load_settings
-from financia2.storage.duckdb_store import DuckDBStore
+from financia2.config import PROJECT_ROOT, load_settings
+from financia2.ops.limits import apply_thread_limits
+
+# Antes de importar Polars/NumPy (Polars fija su pool de hilos al importarse). FINANCIA2_THREADS
+# puede venir de .env, por eso se carga primero.
+load_dotenv(PROJECT_ROOT / ".env")
+apply_thread_limits(PROJECT_ROOT)
+
+from financia2.ops.cli_market import market_app  # noqa: E402
+from financia2.ops.cli_trading import broker_app, risk_app  # noqa: E402
+from financia2.storage.duckdb_store import DuckDBStore  # noqa: E402
 
 app = typer.Typer(help="FinancIA2 — Quantitative Research & Paper Trading")
+app.add_typer(market_app, name="market", help="Datos de mercado en JSON compacto para el agente (solo lectura)")
+app.add_typer(broker_app, name="broker", help="Broker paper/testnet del agente: status, order, close-all")
+app.add_typer(risk_app, name="risk", help="Control de riesgo del agente: check, log-trade, journal, pausar")
 
 
 @app.command("init-db")

@@ -25,6 +25,24 @@ risk:
   allow_short: false
   max_leverage: 1.0
 
+agent_trading:
+  # Herramientas del agente `financia2 market | broker | risk`. Siempre paper/testnet: no existe
+  # ruta de trading real en el código (LIVE_TRADING=true en .env hace fallar todas las órdenes).
+  backends:            # auto = paper/testnet del broker si hay claves en .env; si no, simulador local
+    crypto: auto       # auto | local | ccxt_testnet
+    us: auto           # auto | local | alpaca_paper
+  initial_balances:    # solo para el simulador local
+    crypto: {USDT: 10000.0}
+    us: {USD: 10000.0}
+  risk_overrides:      # solo pueden ENDURECER la sección risk (se aplica el mínimo)
+    max_position_fraction: 0.05     # 5 % del capital por posición
+    max_daily_loss_fraction: 0.02   # 2 % de pérdida diaria: se pausan las compras
+  max_signal_age_hours: {crypto: 48, us: 96}  # comprar exige una señal VALIDADA así de reciente
+  jury: "off"          # off | advisory | required (el jurado solo puede vetar compras)
+  trades_log: ./logs/trades.jsonl
+  alerts: true         # Telegram si TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID están en .env
+  idempotency_window_seconds: 60
+
 market_data:
   default_crypto_exchange: binance
   timeframes: [1m, 5m, 15m, 1h, 4h, 1d, 1w]
