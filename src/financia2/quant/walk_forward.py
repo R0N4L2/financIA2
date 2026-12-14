@@ -72,6 +72,49 @@ class Candidate:
         return f"{self.spec.name}({args})"
 
 
+MAX_EQUITY_POINTS = 300
+
+
+def _iso(ts: Any, daily: bool) -> str:
+    return ts.date().isoformat() if daily else ts.isoformat()
+
+
+@dataclass
+class EquityCurve:
+    """Out-of-sample equity: concatenated walk-forward test windows followed by the holdout window.
+
+    ``timestamps[0]`` is the bar just before the first OOS bar (equity 1.0, nothing traded yet);
+    ``timestamps[i]`` for i >= 1 is the bar whose net return produced ``strategy[i]``.
+    """
+    timestamps: list[Any]
+    strategy_returns: np.ndarray
+    benchmark_returns: np.ndarray
+    holdout_index: int  # index into timestamps of the first holdout bar
+
+    def curves(self) -> tuple[np.ndarray, np.ndarray]:
+        strat = np.concatenate(([1.0], np.cumprod(1.0 + self.strategy_returns)))
+        bench = np.concatenate(([1.0], np.cumprod(1.0 + self.benchmark_returns)))
+        return strat, bench
+
+    def to_dict(self, max_points: int = MAX_EQUITY_POINTS, digits: int = 6) -> dict[str, Any]:
+        strat, bench = self.curves()
+        n = len(self.timestamps)
+        keep = {0, n - 1, self.holdout_index}
+        keep.update(int(i) for i in np.round(np.linspace(0, n - 1, max(2, max_points - 1))))
+        idx = sorted(keep)
+        daily = all(t.hour == 0 and t.minute == 0 and t.second == 0 for t in self.timestamps)
+
+        def clean(values: np.ndarray) -> list[float | None]:
+            return [round(float(values[i]), digits) if math.isfinite(values[i]) else None for i in idx]
+
+        return {
+            "dates": [_iso(self.timestamps[i], daily) for i in idx],
+            "strategy": clean(strat),
+            "benchmark": clean(bench),
+            "holdout_start": _iso(self.timestamps[self.holdout_index], daily),
+        }
+
+
 @dataclass
 class WalkForwardResult:
     folds: list[dict[str, Any]]
@@ -84,6 +127,7 @@ class WalkForwardResult:
     n_trials: int
     deflated_sharpe_oos: float | None
     failures: list[str] = field(default_factory=list)
+    equity: EquityCurve | None = None
 
     @property
     def validated(self) -> bool:
@@ -102,6 +146,7 @@ class WalkForwardResult:
             "holdout": self.holdout,
             "holdout_benchmark": self.holdout_benchmark,
             "folds": self.folds,
+            "equity": self.equity.to_dict() if self.equity is not None else None,
         }
 
 
@@ -149,12 +194,14 @@ def run_walk_forward(
     oos_h: list[np.ndarray] = []
     bench_r: list[np.ndarray] = []
     bench_h: list[np.ndarray] = []
+    oos_idx: list[np.ndarray] = []
     for split in walk_forward_splits(holdout_start, train_bars, test_bars):
         train_start = max(0, split.train_end - train_bars)  # rolling window
         best = _best(cands, train_start, split.train_end)
         sl = slice(split.test_start, split.test_end)
         oos_r.append(best.returns[sl]); oos_h.append(best.held[sl])  # noqa: E702
         bench_r.append(bench.returns[sl]); bench_h.append(bench.held[sl])  # noqa: E702
+        oos_idx.append(np.arange(split.test_start, split.test_end))
         test_m = compute_metrics(best.returns[sl], best.held[sl], bars_per_year)
         folds_meta.append({
             "train_start": str(data["timestamp"][train_start]),
@@ -178,12 +225,22 @@ def run_walk_forward(
     # Live signal: re-select on the most recent train window (all data now known).
     live = _best(cands, max(0, n - train_bars), n)
 
+    timestamps = data.get_column("timestamp").to_list()
+    curve_idx = np.concatenate([*oos_idx, np.arange(holdout_start, n)])
+    oos_bars = sum(len(a) for a in oos_idx)
+    equity = EquityCurve(
+        timestamps=[timestamps[curve_idx[0] - 1]] + [timestamps[i] for i in curve_idx],
+        strategy_returns=np.concatenate([oos_returns, chosen.returns[hs]]),
+        benchmark_returns=np.concatenate([*bench_r, bench.returns[hs]]),
+        holdout_index=oos_bars + 1,
+    )
+
     trial_sharpes = [_sharpe(c.returns[:holdout_start]) for c in cands]
     dsr = deflated_sharpe(oos_returns, trial_sharpes)
     result = WalkForwardResult(
         folds=folds_meta, oos=oos, oos_benchmark=oos_bench, holdout=holdout,
         holdout_benchmark=holdout_bench, selected_for_holdout=chosen.key, live_candidate=live,
-        n_trials=len(cands), deflated_sharpe_oos=None if math.isnan(dsr) else dsr,
+        n_trials=len(cands), deflated_sharpe_oos=None if math.isnan(dsr) else dsr, equity=equity,
     )
     result.failures = (criteria or PromotionCriteria()).evaluate(oos, oos_bench, holdout)
     stability = Counter(f["selected"] for f in folds_meta).most_common(1)[0]

@@ -22,6 +22,10 @@ No necesita administrador, no borra datos y puedes ejecutarlo de nuevo cuantas v
 
 No necesitas abrir PowerShell, instalar Python manualmente, activar entornos, editar archivos ni copiar mensajes de error.
 
+## Ver el dashboard
+
+Haz doble clic en **`ABRIR_DASHBOARD.bat`**. Actualiza las señales con datos públicos de mercado y abre el panel en tu navegador. Es un archivo local: no abre puertos ni envía datos a ningún lado.
+
 ## Qué puede hacer por ti
 
 Puedes escribirle normalmente:
