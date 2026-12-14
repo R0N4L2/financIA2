@@ -141,7 +141,9 @@ try {
     & $VenvPython -m pip install --upgrade pip --quiet --disable-pip-version-check
     if ($LASTEXITCODE -ne 0) { throw 'Falló la actualización de pip dentro de .venv.' }
 
-    $Extras = @('providers', 'dev')
+    # 'speed' = Numba (~35 MB): acelera el HMM ~4x con resultados idénticos. Es opcional: si su
+    # instalación falla (antivirus, wheel no disponible), se instala sin él y todo sigue funcionando.
+    $Extras = @('providers', 'dev', 'speed')
     if ($InstallAgents) { $Extras += 'agents' }
     if ($InstallResearchExtras) {
         Write-Warning 'Extras de research: más tiempo, espacio y dependencias nativas.'
@@ -151,6 +153,12 @@ try {
     Push-Location $ProjectRoot
     try {
         & $VenvPython -m pip install -e $InstallTarget --quiet --disable-pip-version-check
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning 'No se pudo instalar la aceleración opcional (Numba); se reintenta sin ella.'
+            $Extras = @($Extras | Where-Object { $_ -ne 'speed' })
+            $InstallTarget = ".[$($Extras -join ',')]"
+            & $VenvPython -m pip install -e $InstallTarget --quiet --disable-pip-version-check
+        }
         if ($LASTEXITCODE -ne 0) { throw 'Falló la instalación de dependencias. Revisa logs\install_windows.log.' }
     } finally { Pop-Location }
 

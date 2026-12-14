@@ -77,6 +77,7 @@ class Candidate:
     params: dict[str, Any]
     held: np.ndarray
     returns: np.ndarray
+    bias: np.ndarray | None = None  # raw strategy output (before long-only clipping and shift)
 
     @property
     def key(self) -> str:
@@ -128,6 +129,33 @@ class EquityCurve:
 
 
 @dataclass
+class Registry:
+    """Every registered candidate (and the benchmark) backtested on one frame.
+
+    Building it is the expensive part of a walk-forward (ML families refit hundreds of models) and
+    it does not depend on the selection universe, so :func:`run_study` builds it once per symbol
+    and reuses it for every universe. It is tied to the exact frame and costs it was built with."""
+    data: pl.DataFrame
+    costs: CostModel
+    candidates: list[Candidate]
+    benchmark: Candidate
+
+
+def build_registry(frame: pl.DataFrame, costs: CostModel) -> Registry:
+    data = frame.sort("timestamp")
+    open_ = data.get_column("open").to_numpy()
+    close = data.get_column("close").to_numpy()
+
+    def build(spec: StrategySpec, params: dict[str, Any]) -> Candidate:
+        bias = spec.bias(data, params)
+        held = positions_from_bias(bias)
+        return Candidate(spec, params, held, bar_returns(open_, close, held, costs), bias)
+
+    return Registry(data, costs, [build(spec, params) for spec, params in all_candidates(None, data)],
+                    build(BENCHMARK, {}))
+
+
+@dataclass
 class WalkForwardResult:
     folds: list[dict[str, Any]]
     oos: dict[str, Any]
@@ -147,6 +175,7 @@ class WalkForwardResult:
     holdout_start: int = 0
     failures: list[str] = field(default_factory=list)
     equity: EquityCurve | None = None
+    registry: Registry | None = None  # reusable by another universe on the same frame
 
     @property
     def validated(self) -> bool:
@@ -192,32 +221,34 @@ def run_walk_forward(
     holdout_fraction: float = 0.15,
     strategies: list[str] | None = None,
     criteria: PromotionCriteria | None = None,
+    precomputed: Registry | None = None,
 ) -> WalkForwardResult:
     """``strategies`` (selection universe) defaults to :data:`DEFAULT_UNIVERSE`.
 
     Families that need a reference market (``ref_close``) are skipped when it is absent.
+    ``precomputed``: a :func:`build_registry` of this same ``frame`` and ``costs`` to skip rebuilding it.
     """
-    data = frame.sort("timestamp")
-    n = data.height
+    n = frame.height
     holdout_start = int(n * (1 - holdout_fraction))
     if holdout_start < train_bars + test_bars:
         raise ValueError(
             f"Datos insuficientes: {n} barras; se necesitan al menos "
             f"{math.ceil((train_bars + test_bars) / (1 - holdout_fraction))} para un fold y el holdout"
         )
+    if precomputed is None:
+        precomputed = build_registry(frame, costs)
+    elif precomputed.costs != costs or not precomputed.data.equals(frame.sort("timestamp")):
+        raise ValueError("El registro precalculado no corresponde a estos datos o costes")
+    data = precomputed.data
     open_ = data.get_column("open").to_numpy()
     close = data.get_column("close").to_numpy()
 
-    def build(spec: StrategySpec, params: dict[str, Any]) -> Candidate:
-        held = positions_from_bias(spec.bias(data, params))
-        return Candidate(spec, params, held, bar_returns(open_, close, held, costs))
-
     universe = strategies or UNIVERSES[DEFAULT_UNIVERSE]
-    registry = [build(spec, params) for spec, params in all_candidates(None, data)]
+    bench = precomputed.benchmark
+    registry = precomputed.candidates
     cands = [c for c in registry if c.spec.name in universe]
     if not cands:
         raise ValueError(f"Ninguna estrategia disponible en el universo {universe}")
-    bench = build(BENCHMARK, {})
 
     folds_meta: list[dict[str, Any]] = []
     oos_h: list[np.ndarray] = []
@@ -284,7 +315,7 @@ def run_walk_forward(
         n_trials=len(registry), deflated_sharpe_oos=None if math.isnan(dsr) else dsr,
         effective_trials=n_eff, deflated_sharpe_oos_raw_n=None if math.isnan(dsr_raw) else dsr_raw,
         universe=sorted({c.spec.name for c in cands}), oos_returns=oos_returns, candidates=cands,
-        oos_span=(oos_start, oos_end), holdout_start=holdout_start, equity=equity,
+        oos_span=(oos_start, oos_end), holdout_start=holdout_start, equity=equity, registry=precomputed,
     )
     result.failures = (criteria or PromotionCriteria()).evaluate(oos, oos_bench, holdout,
                                                                  result.deflated_sharpe_oos)
