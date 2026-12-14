@@ -205,6 +205,34 @@ def estudio(
     typer.echo(markdown)
 
 
+@app.command("dashboard")
+def dashboard(
+    salida: Path = typer.Option(None, help="Archivo HTML de salida (por defecto data/runtime/dashboard.html)"),
+    abrir: bool = typer.Option(True, help="Abrir el dashboard en el navegador"),
+) -> None:
+    """Genera el dashboard local (HTML estático: sin servidor ni puertos abiertos)."""
+    import webbrowser
+
+    from financia2.dashboard.data import load_dashboard_data
+    from financia2.dashboard.render import render_html
+
+    settings = load_settings()
+    storage = settings["storage"]
+    store = DuckDBStore(storage["duckdb_path"], storage["duckdb_memory_limit"], storage["duckdb_threads"])
+    try:
+        data = load_dashboard_data(store, account_id=settings["trading"].get("default_account", "primary-paper"))
+    finally:
+        store.close()
+    target = Path(salida) if salida else Path(storage["runtime_root"]) / "dashboard.html"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render_html(data), encoding="utf-8")
+    print(f"[green]Dashboard generado:[/green] {target} ({len(data['signals'])} señales)")
+    if not data["signals"]:
+        print("[yellow]Aún no hay señales. Ejecuta primero: financia2 senales[/yellow]")
+    if abrir:
+        webbrowser.open(target.resolve().as_uri())
+
+
 @app.command("show-layout")
 def show_layout() -> None:
     settings = load_settings()
