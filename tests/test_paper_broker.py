@@ -1,8 +1,9 @@
 import pytest
+
 pytest.importorskip("duckdb")
-from financia2.storage.duckdb_store import DuckDBStore
-from financia2.risk.engine import RiskEngine, RiskLimits, OrderIntent
 from financia2.execution.paper_broker import PaperBroker
+from financia2.risk.engine import OrderIntent, RiskEngine, RiskLimits
+from financia2.storage.duckdb_store import DuckDBStore
 
 
 def test_paper_order_persists_and_charges_fee(tmp_path):

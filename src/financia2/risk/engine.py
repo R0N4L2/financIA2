@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from enum import Enum
 import math
+from dataclasses import asdict, dataclass
+from enum import StrEnum
 
 
-class Decision(str, Enum):
+class Decision(StrEnum):
     APPROVE = "APPROVE"
     REJECT = "REJECT"
     HALT = "HALT"

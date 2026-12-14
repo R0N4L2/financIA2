@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,7 @@ class MedallionLake:
             (self.root / layer).mkdir(parents=True, exist_ok=True)
 
     def write_bronze_json(self, source: str, records: list[dict[str, Any]], as_of: datetime | None = None) -> Path:
-        stamp = (as_of or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        stamp = (as_of or datetime.now(UTC)).astimezone(UTC)
         folder = self.root / "bronze" / f"source={source}" / f"date={stamp:%Y-%m-%d}"
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"ingest-{stamp:%H%M%S%f}.ndjson"
@@ -57,7 +57,7 @@ class MedallionLake:
     def write_gold(self, frame: pl.DataFrame, dataset: str, partition: str = "snapshot") -> Path:
         folder = self.root / "gold" / f"dataset={dataset}" / f"partition={partition}"
         folder.mkdir(parents=True, exist_ok=True)
-        target = folder / f"part-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}.parquet"
+        target = folder / f"part-{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}.parquet"
         frame.write_parquet(target, compression="zstd")
         return target
 
