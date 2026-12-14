@@ -30,10 +30,10 @@ from financia2.quant.strategies import BENCHMARK, UNIVERSES, StrategySpec, all_c
 from financia2.quant.validation import walk_forward_splits
 
 # Live signals select among the "robust" families. This choice was made AFTER comparing the
-# timing / robust / all universes on real data (docs/quant/STRATEGY_RESEARCH.md), so the two
-# alternative procedures are charged as extra trials in the deflated Sharpe.
+# timing / robust / ml / all universes on real data (docs/quant/STRATEGY_RESEARCH.md), so the
+# alternative selection procedures are charged as extra trials in the deflated Sharpe.
 DEFAULT_UNIVERSE = "robust"
-EXTRA_SELECTION_PROCEDURES = 2
+EXTRA_SELECTION_PROCEDURES = 3
 
 
 def _num(value: Any, default: float = -math.inf) -> float:

@@ -18,6 +18,7 @@ that the number of trials stays low; see docs/quant/STRATEGY_RESEARCH.md):
 """
 from __future__ import annotations
 
+import importlib.util
 import itertools
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -142,10 +143,13 @@ class StrategySpec:
     func: Callable[..., np.ndarray]
     grid: dict[str, list[Any]] = field(default_factory=dict)
     constraint: Callable[[dict[str, Any]], bool] = lambda params: True
-    family: str = "timing"  # "timing" (PR 3 baseline) or "robust" (risk-managed additions)
+    family: str = "timing"  # "timing" (PR 3 baseline), "robust" (risk-managed) or "ml" (models)
     requires: tuple[str, ...] = ()
+    optional_module: str | None = None  # e.g. "sklearn": skipped when not installed
 
     def available(self, frame: pl.DataFrame) -> bool:
+        if self.optional_module is not None and importlib.util.find_spec(self.optional_module) is None:
+            return False
         return all(column in frame.columns for column in self.requires)
 
     def candidates(self) -> Iterator[dict[str, Any]]:
@@ -204,6 +208,7 @@ STRATEGIES: dict[str, StrategySpec] = {
 UNIVERSES: dict[str, list[str]] = {
     "timing": [n for n, s in STRATEGIES.items() if s.family == "timing"],
     "robust": [n for n, s in STRATEGIES.items() if s.family == "robust"],
+    "ml": [n for n, s in STRATEGIES.items() if s.family == "ml"],
     "all": list(STRATEGIES),
 }
 
