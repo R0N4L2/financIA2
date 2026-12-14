@@ -49,7 +49,7 @@ Si la RAM es inferior a 8 GB o el disco tiene menos de 8 GB libres, detener desc
 1. Confirmar que el directorio corresponde a FinancIA2 y leer `pyproject.toml`.
 2. Detectar Python 3.11 o 3.12 de 64 bits. Si falta, pedir autorización para instalarlo desde fuente oficial o mecanismo confiable del SO; no descargar ejecutables de sitios desconocidos.
 3. Crear `.venv` dentro del proyecto. Nunca instalar dependencias del proyecto en Python global.
-4. Instalar primero extras base necesarios para proveedores y agentes livianos: `providers`, `agents`, `dev`. Evitar `all` y extras pesados.
+4. Instalar primero extras base necesarios para proveedores y agentes livianos: `providers`, `agents`, `dev` y `speed` (Numba, ~35 MB, opcional: acelera el HMM con resultados idénticos; si falla, seguir sin él). Evitar `all` y extras pesados.
 5. No instalar PyTorch, sentence-transformers, CUDA Toolkit, Docker, WSL2, LEAN, Qlib o FinRL durante bootstrap.
 6. Crear `.env` solo si no existe; nunca reemplazarlo. Copiar `.env.example` si corresponde.
 7. Crear directorios de datos y logs sin tocar carpetas externas.
