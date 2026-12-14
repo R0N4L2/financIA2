@@ -142,6 +142,50 @@ def senales(
         raise typer.Exit(code=1)
 
 
+@app.command("estudio")
+def estudio(
+    datos: Path = typer.Option(..., help="Carpeta con un Parquet por símbolo y manifest.json (snapshot)"),
+    salida: Path = typer.Option(Path("data/research/estudio"), help="Carpeta donde guardar JSON y Markdown"),
+    max_velas: int = typer.Option(0, help="Usar solo las últimas N velas (0 = toda la historia)"),
+) -> None:
+    """Estudio de investigación: todas las familias de estrategias en todos los símbolos (solo lectura)."""
+    import json
+
+    import polars as pl
+
+    from financia2.quant.backtest import CostModel
+    from financia2.quant.study import run_study, study_markdown
+    from financia2.signals import service
+
+    settings = load_settings()
+    research, trading = settings["research"], settings["trading"]
+    manifest = json.loads((datos / "manifest.json").read_text(encoding="utf-8"))
+    frames = {symbol: service.prepare_frame(pl.read_parquet(datos / meta["file"]), "1d")
+              for symbol, meta in manifest.items() if isinstance(meta, dict) and "file" in meta}
+    if not frames:
+        raise typer.BadParameter(f"No hay datos utilizables en {datos}")
+
+    def asset_class(symbol: str) -> str:
+        return service.asset_class_for(symbol, settings)
+
+    study = run_study(
+        frames, asset_class_of=asset_class,
+        bars_per_year_of=lambda symbol: service.bars_per_year_for(asset_class(symbol), settings),
+        costs=CostModel(float(trading.get("fees_bps", 10.0)), float(trading.get("slippage_bps", 5.0))),
+        train_bars=int(research.get("walk_forward_train_bars", 1000)),
+        test_bars=int(research.get("walk_forward_test_bars", 126)),
+        holdout_fraction=float(research.get("final_test_fraction", 0.15)),
+        max_bars=max_velas or None,
+    )
+    salida.mkdir(parents=True, exist_ok=True)
+    suffix = f"_{max_velas}" if max_velas else "_completo"
+    (salida / f"estudio{suffix}.json").write_text(json.dumps(study, indent=2, ensure_ascii=False, default=str),
+                                                 encoding="utf-8")
+    markdown = study_markdown(study)
+    (salida / f"estudio{suffix}.md").write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
+
+
 @app.command("show-layout")
 def show_layout() -> None:
     settings = load_settings()

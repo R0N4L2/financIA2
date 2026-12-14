@@ -39,7 +39,13 @@ def synthetic_ohlcv(n: int = 1600, seed: int = 7, drift: float = 0.0004) -> pl.D
 
 def _perturb_after(frame: pl.DataFrame, k: int) -> pl.DataFrame:
     factor = pl.when(pl.int_range(pl.len()) >= k).then(1.5).otherwise(1.0)
-    return frame.with_columns([(pl.col(c) * factor).alias(c) for c in ("open", "high", "low", "close")])
+    cols = [c for c in ("open", "high", "low", "close", "ref_close") if c in frame.columns]
+    return frame.with_columns([(pl.col(c) * factor).alias(c) for c in cols])
+
+
+def with_reference(frame: pl.DataFrame, seed: int = 11) -> pl.DataFrame:
+    ref = synthetic_ohlcv(frame.height, seed=seed).get_column("close")
+    return frame.with_columns(ref.alias("ref_close"))
 
 
 def test_indicators_are_causal():
@@ -53,10 +59,13 @@ def test_indicators_are_causal():
 @pytest.mark.parametrize("name", list(STRATEGIES))
 def test_strategies_have_no_lookahead(name):
     spec = STRATEGIES[name]
-    frame = synthetic_ohlcv(600)
-    changed = _perturb_after(frame, 450)
+    frame = with_reference(synthetic_ohlcv(1200))
+    changed = _perturb_after(frame, 950)
     for params in spec.candidates():
-        assert np.array_equal(spec.bias(frame, params)[:450], spec.bias(changed, params)[:450])
+        base = spec.bias(frame, params)
+        assert np.array_equal(base[:950], spec.bias(changed, params)[:950])
+        assert base.shape == (frame.height,) and np.all(np.isfinite(base))
+        assert base.min() >= -1 and base.max() <= 1
 
 
 def test_backtest_executes_next_open_and_charges_costs():
@@ -95,7 +104,9 @@ def test_walk_forward_holdout_is_untouched():
     assert [f["selected"] for f in a.folds] == [f["selected"] for f in b.folds]
     assert a.oos == b.oos
     assert a.selected_for_holdout == b.selected_for_holdout
-    assert a.n_trials == sum(1 for s in STRATEGIES.values() for _ in s.candidates())
+    assert a.n_trials == sum(1 for s in STRATEGIES.values() if not s.requires for _ in s.candidates())
+    assert "cross_asset_riskoff" not in a.universe  # needs a reference market
+    assert 1 <= a.effective_trials <= a.n_trials
 
 
 def test_walk_forward_rejects_insufficient_data():
@@ -105,7 +116,7 @@ def test_walk_forward_rejects_insufficient_data():
 
 def test_promotion_gate_rejects_missing_metrics():
     failures = PromotionCriteria().evaluate({"psr": None, "sharpe": None, "trades": 0}, {}, {"sharpe": None})
-    assert len(failures) == 4
+    assert len(failures) == 5  # PSR, DSR, Sharpe, holdout, trades
 
 
 def test_incomplete_bar_dropped_and_rounding_reconciled():

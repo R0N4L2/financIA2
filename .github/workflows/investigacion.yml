@@ -27,3 +27,16 @@ jobs:
           name: snapshot-datos
           path: data/research/snapshot
           retention-days: 14
+      - name: Estudio con toda la historia
+        run: |
+          financia2 estudio --datos data/research/snapshot --salida data/research/estudio
+          cat data/research/estudio/estudio_completo.json
+      - name: Estudio con la historia que usa `senales` (2500 velas)
+        if: always()
+        run: financia2 estudio --datos data/research/snapshot --salida data/research/estudio --max-velas 2500
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: estudio-estrategias
+          path: data/research/estudio
+          retention-days: 30

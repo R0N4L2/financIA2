@@ -5,6 +5,8 @@
    trades it on the following test window; test windows are concatenated (OOS curve).
 3. The candidate chosen on the whole development set is evaluated once on the holdout.
 4. Validation requires out-of-sample evidence, not in-sample Sharpe.
+5. Multiple testing: the OOS Sharpe is deflated against the best Sharpe expected by luck from
+   the *effective* number of candidates tried (correlated variants count less than one each).
 """
 from __future__ import annotations
 
@@ -21,9 +23,10 @@ from financia2.quant.backtest import (
     bar_returns,
     compute_metrics,
     deflated_sharpe,
+    effective_trials,
     positions_from_bias,
 )
-from financia2.quant.strategies import BENCHMARK, StrategySpec, all_candidates
+from financia2.quant.strategies import BENCHMARK, UNIVERSES, StrategySpec, all_candidates
 from financia2.quant.validation import walk_forward_splits
 
 
@@ -38,15 +41,18 @@ def _num(value: Any, default: float = -math.inf) -> float:
 class PromotionCriteria:
     """Deterministic gate. A signal is VALIDADA only if every rule holds."""
     min_oos_psr: float = 0.90
+    min_oos_dsr: float = 0.90  # PSR deflated for the effective number of candidates tried
     min_oos_sharpe: float = 0.30
     min_holdout_sharpe: float = 0.0
     min_oos_trades: int = 5
     max_drawdown_ratio_vs_benchmark: float = 1.0  # strategy DD must not exceed buy & hold DD
 
-    def evaluate(self, oos: dict, oos_bench: dict, holdout: dict) -> list[str]:
+    def evaluate(self, oos: dict, oos_bench: dict, holdout: dict, dsr: float | None = None) -> list[str]:
         failures: list[str] = []
         if not _num(oos.get("psr")) >= self.min_oos_psr:
             failures.append(f"PSR fuera de muestra < {self.min_oos_psr:.2f}")
+        if not _num(dsr) >= self.min_oos_dsr:
+            failures.append(f"Sharpe deflactado por pruebas múltiples < {self.min_oos_dsr:.2f}")
         if not _num(oos.get("sharpe")) >= self.min_oos_sharpe:
             failures.append(f"Sharpe fuera de muestra < {self.min_oos_sharpe:.2f}")
         if not _num(holdout.get("sharpe")) > self.min_holdout_sharpe:
@@ -83,6 +89,13 @@ class WalkForwardResult:
     live_candidate: Candidate
     n_trials: int
     deflated_sharpe_oos: float | None
+    effective_trials: float = 0.0
+    deflated_sharpe_oos_raw_n: float | None = None
+    universe: list[str] = field(default_factory=list)
+    oos_returns: np.ndarray | None = None
+    candidates: list[Candidate] = field(default_factory=list)
+    oos_span: tuple[int, int] = (0, 0)  # [first test bar, holdout start)
+    holdout_start: int = 0
     failures: list[str] = field(default_factory=list)
 
     @property
@@ -94,7 +107,10 @@ class WalkForwardResult:
             "validated": self.validated,
             "failures": self.failures,
             "n_trials": self.n_trials,
+            "effective_trials": round(self.effective_trials, 2),
             "deflated_sharpe_oos": self.deflated_sharpe_oos,
+            "deflated_sharpe_oos_raw_n": self.deflated_sharpe_oos_raw_n,
+            "strategy_universe": self.universe,
             "selected_for_holdout": self.selected_for_holdout,
             "live_strategy": self.live_candidate.key,
             "oos": self.oos,
@@ -126,6 +142,10 @@ def run_walk_forward(
     strategies: list[str] | None = None,
     criteria: PromotionCriteria | None = None,
 ) -> WalkForwardResult:
+    """``strategies`` defaults to the pre-registered "all" universe (every family).
+
+    Families that need a reference market (``ref_close``) are skipped when it is absent.
+    """
     data = frame.sort("timestamp")
     n = data.height
     holdout_start = int(n * (1 - holdout_fraction))
@@ -141,7 +161,7 @@ def run_walk_forward(
         held = positions_from_bias(spec.bias(data, params))
         return Candidate(spec, params, held, bar_returns(open_, close, held, costs))
 
-    cands = [build(spec, params) for spec, params in all_candidates(strategies)]
+    cands = [build(spec, params) for spec, params in all_candidates(strategies or UNIVERSES["all"], data)]
     bench = build(BENCHMARK, {})
 
     folds_meta: list[dict[str, Any]] = []
@@ -178,14 +198,25 @@ def run_walk_forward(
     # Live signal: re-select on the most recent train window (all data now known).
     live = _best(cands, max(0, n - train_bars), n)
 
+    # Multiple testing: trials are measured on the development period only (never the holdout).
     trial_sharpes = [_sharpe(c.returns[:holdout_start]) for c in cands]
-    dsr = deflated_sharpe(oos_returns, trial_sharpes)
+    # Effective trials: participation ratio of the trial-return correlation matrix, floored at the
+    # number of distinct strategy families (each family is a separate research hypothesis even if
+    # its returns correlate with the others). Pre-registered; see docs/quant/STRATEGY_RESEARCH.md.
+    n_families = len({c.spec.name for c in cands})
+    n_eff = max(float(n_families), effective_trials(np.column_stack([c.returns[:holdout_start] for c in cands])))
+    dsr = deflated_sharpe(oos_returns, trial_sharpes, n_trials=n_eff)
+    dsr_raw = deflated_sharpe(oos_returns, trial_sharpes)
     result = WalkForwardResult(
         folds=folds_meta, oos=oos, oos_benchmark=oos_bench, holdout=holdout,
         holdout_benchmark=holdout_bench, selected_for_holdout=chosen.key, live_candidate=live,
         n_trials=len(cands), deflated_sharpe_oos=None if math.isnan(dsr) else dsr,
+        effective_trials=n_eff, deflated_sharpe_oos_raw_n=None if math.isnan(dsr_raw) else dsr_raw,
+        universe=sorted({c.spec.name for c in cands}), oos_returns=oos_returns, candidates=cands,
+        oos_span=(train_bars, train_bars + len(oos_returns)), holdout_start=holdout_start,
     )
-    result.failures = (criteria or PromotionCriteria()).evaluate(oos, oos_bench, holdout)
+    result.failures = (criteria or PromotionCriteria()).evaluate(oos, oos_bench, holdout,
+                                                                 result.deflated_sharpe_oos)
     stability = Counter(f["selected"] for f in folds_meta).most_common(1)[0]
     result.oos["most_selected"] = {"strategy": stability[0], "folds": stability[1], "of": len(folds_meta)}
     return result
