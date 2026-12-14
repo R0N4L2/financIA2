@@ -54,7 +54,7 @@ def fetch_market_data(
     if asset_class == "crypto":
         from financia2.data.providers.ccxt_provider import CCXTMarketDataProvider
 
-        venue = settings["market_data"].get("default_crypto_exchange", "binance")
+        venue = expected_venue(asset_class, settings)
         frame = CCXTMarketDataProvider(venue).fetch_ohlcv_history(symbol, timeframe, bars=bars)
         return frame, "ccxt", venue
     from financia2.data.providers.yahoo_provider import YahooMarketDataProvider
@@ -64,6 +64,33 @@ def fetch_market_data(
     years = max(2, math.ceil(bars / 252))
     frame = YahooMarketDataProvider().fetch_ohlcv(symbol, period=f"{years}y", interval="1d", adjusted=True)
     return frame, "yahoo", "yahoo"
+
+
+def expected_venue(asset_class: str, settings: dict[str, Any]) -> str:
+    if asset_class == "crypto":
+        return settings["market_data"].get("default_crypto_exchange", "binance")
+    return "yahoo"
+
+
+def load_from_lake(
+    lake: MedallionLake, symbol: str, *, asset_class: str, timeframe: str, settings: dict[str, Any],
+) -> tuple[pl.DataFrame, str, str]:
+    """Return (frame, source, venue) from Silver. Prefers the configured venue; if the series only exists
+    under one other venue (e.g. a local CSV import) that one is used; several candidates is an error,
+    because mixing venues would splice two different price series."""
+    venues = lake.silver_venues(asset_class=asset_class, symbol=symbol, timeframe=timeframe)
+    preferred = expected_venue(asset_class, settings)
+    if preferred in venues:
+        venue = preferred
+    elif len(venues) == 1:
+        venue = venues[0]
+    elif not venues:
+        raise FileNotFoundError(f"Sin datos en el Data Lake para {symbol} {timeframe}: ejecuta antes la ingesta")
+    else:
+        raise ValueError(f"{symbol}: varias fuentes en el Data Lake ({', '.join(venues)}) y ninguna es "
+                         f"'{preferred}'; elige el exchange con --exchange")
+    frame = lake.read_silver_ohlcv(asset_class=asset_class, symbol=symbol, timeframe=timeframe, venue=venue)
+    return frame, "lake", venue
 
 
 def prepare_frame(frame: pl.DataFrame, timeframe: str, now: datetime | None = None) -> pl.DataFrame:
