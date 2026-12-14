@@ -29,6 +29,12 @@ from financia2.quant.backtest import (
 from financia2.quant.strategies import BENCHMARK, UNIVERSES, StrategySpec, all_candidates
 from financia2.quant.validation import walk_forward_splits
 
+# Live signals select among the "robust" families. This choice was made AFTER comparing the
+# timing / robust / all universes on real data (docs/quant/STRATEGY_RESEARCH.md), so the two
+# alternative procedures are charged as extra trials in the deflated Sharpe.
+DEFAULT_UNIVERSE = "robust"
+EXTRA_SELECTION_PROCEDURES = 2
+
 
 def _num(value: Any, default: float = -math.inf) -> float:
     """Missing/undefined metrics (None or NaN) never pass a gate."""
@@ -142,7 +148,7 @@ def run_walk_forward(
     strategies: list[str] | None = None,
     criteria: PromotionCriteria | None = None,
 ) -> WalkForwardResult:
-    """``strategies`` defaults to the pre-registered "all" universe (every family).
+    """``strategies`` (selection universe) defaults to :data:`DEFAULT_UNIVERSE`.
 
     Families that need a reference market (``ref_close``) are skipped when it is absent.
     """
@@ -161,33 +167,42 @@ def run_walk_forward(
         held = positions_from_bias(spec.bias(data, params))
         return Candidate(spec, params, held, bar_returns(open_, close, held, costs))
 
-    cands = [build(spec, params) for spec, params in all_candidates(strategies or UNIVERSES["all"], data)]
+    universe = strategies or UNIVERSES[DEFAULT_UNIVERSE]
+    registry = [build(spec, params) for spec, params in all_candidates(None, data)]
+    cands = [c for c in registry if c.spec.name in universe]
+    if not cands:
+        raise ValueError(f"Ninguna estrategia disponible en el universo {universe}")
     bench = build(BENCHMARK, {})
 
     folds_meta: list[dict[str, Any]] = []
-    oos_r: list[np.ndarray] = []
     oos_h: list[np.ndarray] = []
-    bench_r: list[np.ndarray] = []
-    bench_h: list[np.ndarray] = []
     for split in walk_forward_splits(holdout_start, train_bars, test_bars):
         train_start = max(0, split.train_end - train_bars)  # rolling window
         best = _best(cands, train_start, split.train_end)
-        sl = slice(split.test_start, split.test_end)
-        oos_r.append(best.returns[sl]); oos_h.append(best.held[sl])  # noqa: E702
-        bench_r.append(bench.returns[sl]); bench_h.append(bench.held[sl])  # noqa: E702
-        test_m = compute_metrics(best.returns[sl], best.held[sl], bars_per_year)
+        oos_h.append(best.held[split.test_start:split.test_end])
         folds_meta.append({
             "train_start": str(data["timestamp"][train_start]),
             "test_start": str(data["timestamp"][split.test_start]),
             "test_end": str(data["timestamp"][split.test_end - 1]),
             "selected": best.key,
-            "test_sharpe": test_m.to_dict()["sharpe"],
-            "test_return": test_m.total_return,
         })
 
-    oos_returns = np.concatenate(oos_r)
-    oos = compute_metrics(oos_returns, np.concatenate(oos_h), bars_per_year).to_dict()
-    oos_bench = compute_metrics(np.concatenate(bench_r), np.concatenate(bench_h), bars_per_year).to_dict()
+    # Rebuild the OOS curve from the stitched positions, so a switch between candidates at a fold
+    # boundary pays the real turnover from the previous fold's position (starting flat).
+    oos_start = train_bars
+    oos_held = np.concatenate(oos_h)
+    oos_end = oos_start + oos_held.size
+    span = slice(oos_start, oos_end)
+    oos_returns = bar_returns(open_[span], close[span], oos_held, costs)
+    for meta, split in zip(folds_meta, walk_forward_splits(holdout_start, train_bars, test_bars), strict=True):
+        fs = slice(split.test_start - oos_start, split.test_end - oos_start)
+        test_m = compute_metrics(oos_returns[fs], oos_held[fs], bars_per_year)
+        meta["test_sharpe"] = test_m.to_dict()["sharpe"]
+        meta["test_return"] = test_m.total_return
+    oos = compute_metrics(oos_returns, oos_held, bars_per_year).to_dict()
+    bench_held = bench.held[span].copy()
+    oos_bench = compute_metrics(bar_returns(open_[span], close[span], bench_held, costs), bench_held,
+                                bars_per_year).to_dict()
 
     dev_start = max(0, holdout_start - train_bars)
     chosen = _best(cands, dev_start, holdout_start)
@@ -198,22 +213,23 @@ def run_walk_forward(
     # Live signal: re-select on the most recent train window (all data now known).
     live = _best(cands, max(0, n - train_bars), n)
 
-    # Multiple testing: trials are measured on the development period only (never the holdout).
-    trial_sharpes = [_sharpe(c.returns[:holdout_start]) for c in cands]
-    # Effective trials: participation ratio of the trial-return correlation matrix, floored at the
-    # number of distinct strategy families (each family is a separate research hypothesis even if
-    # its returns correlate with the others). Pre-registered; see docs/quant/STRATEGY_RESEARCH.md.
-    n_families = len({c.spec.name for c in cands})
-    n_eff = max(float(n_families), effective_trials(np.column_stack([c.returns[:holdout_start] for c in cands])))
+    # Multiple testing. Every strategy in the registry counts as a trial, whatever universe is
+    # used for selection (we looked at all of them), measured on the same OOS span as the statistic
+    # being tested and never on the holdout. Effective trials = participation ratio of the trial
+    # correlation matrix, floored at (families in the registry + extra selection procedures tried).
+    trial_returns = np.column_stack([c.returns[span] for c in registry])
+    trial_sharpes = [_sharpe(c.returns[span]) for c in registry]
+    n_families = len({c.spec.name for c in registry})
+    n_eff = max(float(n_families + EXTRA_SELECTION_PROCEDURES), effective_trials(trial_returns))
     dsr = deflated_sharpe(oos_returns, trial_sharpes, n_trials=n_eff)
     dsr_raw = deflated_sharpe(oos_returns, trial_sharpes)
     result = WalkForwardResult(
         folds=folds_meta, oos=oos, oos_benchmark=oos_bench, holdout=holdout,
         holdout_benchmark=holdout_bench, selected_for_holdout=chosen.key, live_candidate=live,
-        n_trials=len(cands), deflated_sharpe_oos=None if math.isnan(dsr) else dsr,
+        n_trials=len(registry), deflated_sharpe_oos=None if math.isnan(dsr) else dsr,
         effective_trials=n_eff, deflated_sharpe_oos_raw_n=None if math.isnan(dsr_raw) else dsr_raw,
         universe=sorted({c.spec.name for c in cands}), oos_returns=oos_returns, candidates=cands,
-        oos_span=(train_bars, train_bars + len(oos_returns)), holdout_start=holdout_start,
+        oos_span=(oos_start, oos_end), holdout_start=holdout_start,
     )
     result.failures = (criteria or PromotionCriteria()).evaluate(oos, oos_bench, holdout,
                                                                  result.deflated_sharpe_oos)

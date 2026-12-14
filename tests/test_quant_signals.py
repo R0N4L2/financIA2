@@ -188,3 +188,78 @@ def test_ccxt_history_skips_windows_before_listing():
     frame = provider.fetch_ohlcv_history("NEW/USD", "1d", bars=2500)
     assert frame.height == 900
     assert frame["timestamp"].is_sorted()
+
+
+def test_fractional_exposure_pays_costs_on_exposure_change():
+    from financia2.quant.backtest import positions_from_bias as pfb
+
+    held = pfb(np.array([0.5, 1.0, -1.0, 0.0]))
+    assert held.tolist() == [0.0, 0.5, 1.0, 0.0]  # clipped to [0, 1], shifted one bar
+    open_ = np.array([100.0, 100.0, 100.0, 100.0])
+    close = np.array([100.0, 110.0, 110.0, 100.0])
+    r = bar_returns(open_, close, held, CostModel(fees_bps=10, slippage_bps=0))
+    assert r[1] == pytest.approx((1 - 0.5 * 0.001) * (1 + 0.5 * 0.10) - 1)
+    trades = trade_returns(r, held)
+    assert len(trades) == 1  # scaling in is one episode, not two trades
+
+
+def test_effective_trials_and_expected_max():
+    from financia2.quant.backtest import effective_trials, expected_max_sharpe
+
+    rng = np.random.default_rng(3)
+    iid = rng.normal(size=(5000, 6))
+    assert effective_trials(iid) == pytest.approx(6, rel=0.05)
+    same = np.repeat(rng.normal(size=(5000, 1)), 6, axis=1)
+    assert effective_trials(same) == pytest.approx(1, rel=1e-6)
+    sharpes = [0.01, 0.02, 0.03, 0.04]
+    assert expected_max_sharpe(sharpes, 10) > expected_max_sharpe(sharpes, 2) > 0
+
+
+def test_benjamini_hochberg_matches_hand_computation():
+    from financia2.quant.study import benjamini_hochberg
+
+    p = {"a": 0.01, "b": 0.03, "c": 0.04, "d": 0.041, "e": 0.2, "f": 0.5}
+    assert benjamini_hochberg(p, q=0.10) == {"a", "b", "c", "d"}
+    assert benjamini_hochberg({"a": 0.5, "b": 0.9}, q=0.10) == set()
+
+
+def test_reference_join_uses_only_known_closes():
+    from financia2.quant.study import attach_reference
+
+    frame = synthetic_ohlcv(10)
+    ref = synthetic_ohlcv(10, seed=5).with_columns(pl.col("timestamp") + timedelta(hours=5))
+    joined = attach_reference(frame, ref)
+    assert joined["ref_close"][0] is None  # first reference close comes 5 hours later
+    assert joined["ref_close"][1] == pytest.approx(ref["close"][0])
+
+
+def test_walk_forward_counts_every_registered_strategy_as_a_trial():
+    from financia2.quant.strategies import UNIVERSES
+    from financia2.quant.walk_forward import DEFAULT_UNIVERSE, EXTRA_SELECTION_PROCEDURES
+
+    frame = with_reference(synthetic_ohlcv(2000))
+    kwargs = dict(bars_per_year=365, costs=CostModel(), train_bars=600, test_bars=100)
+    narrow = run_walk_forward(frame, strategies=["tsmom"], **kwargs)
+    assert narrow.universe == ["tsmom"]
+    assert narrow.n_trials == sum(1 for s in STRATEGIES.values() for _ in s.candidates())
+    assert narrow.effective_trials >= len(STRATEGIES) + EXTRA_SELECTION_PROCEDURES
+    default = run_walk_forward(frame, **kwargs)
+    assert set(default.universe) == set(UNIVERSES[DEFAULT_UNIVERSE])
+    assert default.oos_returns.size == default.oos_span[1] - default.oos_span[0]
+
+
+def test_live_signal_reports_fractional_exposure():
+    from financia2.signals import service
+
+    frame = synthetic_ohlcv(2000)
+    now = frame["timestamp"][-1] + timedelta(days=1, hours=1)
+    settings = {"research": {"final_test_fraction": 0.15}, "trading": {"fees_bps": 10, "slippage_bps": 5},
+                "risk": {"max_position_fraction": 0.1}, "market_data": {}}
+    report = service.build_signal(frame, symbol="SYN/USD", asset_class="crypto", timeframe="1d",
+                                  settings=settings, now=now, train_bars=600, test_bars=100,
+                                  reference=synthetic_ohlcv(2000, seed=9))
+    assert 0.0 <= report["target_exposure"] <= 1.0
+    assert (report["target_exposure"] > 0) == (report["action"] in {"COMPRAR", "MANTENER"})
+    assert report["strategy_universe"] == "robust"
+    assert "cross_asset_riskoff" in report["validation"]["strategy_universe"]
+    assert report["direction"] in {"CALL (alcista)", "PUT (bajista)", "NEUTRAL"}

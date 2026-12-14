@@ -61,6 +61,9 @@ def _print_signal(report: dict) -> None:
     print(f"  Estrategia: {report['strategy_label']} {escape('[' + report['strategy'] + ']')}")
     print(f"  Cierre: {report['close']}  ·  Stop sugerido (2 ATR): {report['stop_price']}"
           f"  ·  Tamaño sugerido: {report['suggested_fraction']:.1%} del capital")
+    if report.get("target_exposure") is not None:
+        print(f"  Exposición objetivo de la estrategia: {report['target_exposure']:.0%}"
+              f" (antes {report.get('previous_exposure', 0):.0%})")
     table = Table("Métrica", "Estrategia OOS", "Comprar y mantener OOS", "Estrategia holdout", "B&H holdout")
     for key, label, fmt in (("total_return", "Retorno total", "{:.1%}"), ("cagr", "CAGR", "{:.1%}"),
                             ("sharpe", "Sharpe", "{:.2f}"), ("max_drawdown", "Caída máxima", "{:.1%}"),
@@ -70,8 +73,8 @@ def _print_signal(report: dict) -> None:
     print(table)
     psr = v["oos"].get("psr")
     dsr = v.get("deflated_sharpe_oos")
-    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas): "
-          f"{'—' if dsr is None else f'{dsr:.2f}'}")
+    print(f"  PSR OOS: {'—' if psr is None else f'{psr:.2f}'}  ·  Sharpe deflactado ({v['n_trials']} pruebas, "
+          f"{v.get('effective_trials', '?')} efectivas): {'—' if dsr is None else f'{dsr:.2f}'}")
     for failure in v["failures"]:
         print(f"  [yellow]• No validada: {failure}[/yellow]")
 
@@ -80,7 +83,7 @@ def _print_signal(report: dict) -> None:
 def senales(
     symbols: list[str] = typer.Argument(None, help="Ej.: BTC/USDT SPY. Vacío = watchlist de settings.yaml"),
     timeframe: str = typer.Option("1d", help="Temporalidad de las velas"),
-    bars: int = typer.Option(2500, help="Velas de historia a descargar"),
+    bars: int = typer.Option(8000, help="Velas de historia a descargar (más historia = validación más fiable)"),
     csv: Path = typer.Option(None, help="Usar un CSV OHLCV local en vez de descargar (un solo símbolo)"),
     exchange: str = typer.Option(None, help="Exchange CCXT para cripto (por defecto el de settings.yaml)"),
     guardar: bool = typer.Option(True, help="Guardar en DuckDB y en el Data Lake"),
@@ -107,6 +110,7 @@ def senales(
         store = DuckDBStore(storage["duckdb_path"], storage["duckdb_memory_limit"], storage["duckdb_threads"])
         lake = MedallionLake(storage["lake_root"])
     errors = 0
+    references: dict[str, pl.DataFrame | None] = {}
     try:
         for symbol in symbols:
             asset_class = service.asset_class_for(symbol, settings)
@@ -120,8 +124,23 @@ def senales(
                     raw, source, venue = service.fetch_market_data(
                         symbol, asset_class=asset_class, timeframe=timeframe, settings=settings, bars=bars)
                 clean = service.prepare_frame(raw, timeframe)
+                reference = None
+                ref_symbol = service.reference_symbol_for(symbol, asset_class)
+                if ref_symbol == symbol:
+                    reference = clean
+                elif not csv:
+                    if ref_symbol not in references:
+                        try:
+                            ref_raw, _, _ = service.fetch_market_data(
+                                ref_symbol, asset_class=service.asset_class_for(ref_symbol, settings),
+                                timeframe=timeframe, settings=settings, bars=bars)
+                            references[ref_symbol] = service.prepare_frame(ref_raw, timeframe)
+                        except Exception as exc:  # the signal still works without the risk-off filter
+                            print(f"[yellow]Sin mercado de referencia {ref_symbol}: {exc}[/yellow]")
+                            references[ref_symbol] = None
+                    reference = references[ref_symbol]
                 report = service.build_signal(clean, symbol=symbol, asset_class=asset_class,
-                                              timeframe=timeframe, settings=settings)
+                                              timeframe=timeframe, settings=settings, reference=reference)
                 if store and lake:
                     service.ingest(raw, clean, lake, symbol=symbol, asset_class=asset_class,
                                    timeframe=timeframe, source=source, venue=venue)

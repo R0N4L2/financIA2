@@ -1,8 +1,9 @@
 """Multi-asset strategy study: same walk-forward gate, several strategy universes, honest reporting.
 
-The *pre-registered* universe for live signals is ``all`` (every family). ``timing`` (the PR 3
-baseline) and ``robust`` (the risk-managed additions) are ablations reported for transparency;
-they are not used to pick whichever universe looks best.
+Live signals select within the ``robust`` universe (see ``walk_forward.DEFAULT_UNIVERSE``).
+``timing`` (the PR 3 baseline) and ``all`` are reported as ablations. Because ``robust`` was chosen
+after seeing this comparison, the deflated Sharpe charges every registered strategy and the two
+alternative procedures as trials, and the only truly untouched test left is forward paper trading.
 
 Multiple testing is controlled at two levels:
 1. Within a symbol: the walk-forward OOS Sharpe is deflated for the effective number of candidates.
@@ -19,9 +20,10 @@ import polars as pl
 
 from financia2.quant.backtest import CostModel, compute_metrics, deflated_sharpe
 from financia2.quant.strategies import REFERENCE_COLUMN, UNIVERSES
-from financia2.quant.walk_forward import PromotionCriteria, WalkForwardResult, run_walk_forward
+from financia2.quant.walk_forward import DEFAULT_UNIVERSE, PromotionCriteria, WalkForwardResult, run_walk_forward
 
-PRIMARY_UNIVERSE = "all"
+PRIMARY_UNIVERSE = DEFAULT_UNIVERSE
+FIXED_TABLE_UNIVERSE = "all"
 REFERENCE_SYMBOL = {"crypto": "BTC/USD", "equity": "SPY"}
 
 
@@ -65,6 +67,7 @@ def _summary_row(result: WalkForwardResult) -> dict[str, Any]:
         "oos_sharpe": _r(oos["sharpe"]),
         "oos_psr": _r(oos["psr"]),
         "oos_dsr": _r(result.deflated_sharpe_oos),
+        "oos_dsr_exact": result.deflated_sharpe_oos,
         "oos_dsr_raw_n": _r(result.deflated_sharpe_oos_raw_n),
         "oos_cagr": _r(oos["cagr"]),
         "oos_max_drawdown": _r(oos["max_drawdown"]),
@@ -87,10 +90,10 @@ def fixed_candidates_table(result: WalkForwardResult, bars_per_year: int) -> lis
     """Each candidate held fixed over the same OOS span (no per-fold selection). Informative only.
 
     Its DSR uses every candidate's Sharpe on that span, so picking the best row of this table is
-    already penalized for the number of rows.
+    already penalized for the number of rows. Holdout figures are deliberately NOT shown per
+    candidate: that would invite choosing by holdout and spend it.
     """
     start, end = result.oos_span
-    hs = slice(result.holdout_start, None)
     trial_sharpes = []
     for c in result.candidates:
         r = c.returns[start:end]
@@ -100,14 +103,12 @@ def fixed_candidates_table(result: WalkForwardResult, bars_per_year: int) -> lis
     rows = []
     for c in result.candidates:
         m = compute_metrics(c.returns[start:end], c.held[start:end], bars_per_year).to_dict()
-        h = compute_metrics(c.returns[hs], c.held[hs], bars_per_year).to_dict()
         rows.append({
             "candidate": c.key, "family": c.spec.family,
             "oos_sharpe": _r(m["sharpe"]), "oos_psr": _r(m["psr"]),
             "oos_dsr": _r(deflated_sharpe(c.returns[start:end], trial_sharpes, n_trials=n_eff)),
             "oos_max_drawdown": _r(m["max_drawdown"]), "oos_cagr": _r(m["cagr"]),
             "oos_exposure": _r(m["exposure"]), "oos_trades": m["trades"],
-            "holdout_sharpe": _r(h["sharpe"]),
         })
     return sorted(rows, key=lambda row: -(row["oos_sharpe"] if row["oos_sharpe"] is not None else -9))
 
@@ -155,8 +156,9 @@ def run_study(
                     holdout_fraction=holdout_fraction, strategies=UNIVERSES[universe], criteria=criteria,
                 )
                 entry["universes"][universe] = _summary_row(result)
-                if universe == PRIMARY_UNIVERSE:
+                if universe == FIXED_TABLE_UNIVERSE:
                     entry["fixed_candidates"] = fixed_candidates_table(result, bpy)
+                if universe == PRIMARY_UNIVERSE:
                     s, e = result.oos_span
                     entry["oos_window"] = {"start": str(frame["timestamp"][s]),
                                            "end": str(frame["timestamp"][e - 1])}
@@ -167,13 +169,16 @@ def run_study(
     pvalues = {}
     for symbol, entry in out["symbols"].items():
         row = entry.get("universes", {}).get(PRIMARY_UNIVERSE)
-        if row and row["oos_dsr"] is not None:
-            pvalues[symbol] = 1.0 - row["oos_dsr"]
+        if row and row["oos_dsr_exact"] is not None:
+            pvalues[symbol] = 1.0 - row["oos_dsr_exact"]
     discoveries = benjamini_hochberg(pvalues, fdr_q)
     out["cross_asset"] = {
         "tested": len(pvalues),
         "expected_false_positives_at_0_90": round(0.10 * len(pvalues), 2),
         "bh_discoveries": sorted(discoveries),
+        "validated_and_bh": sorted(discoveries & {s for s, e in out["symbols"].items()
+                                                  if e.get("universes", {}).get(PRIMARY_UNIVERSE, {})
+                                                  .get("validated")}),
         "validated_primary": sorted(s for s, e in out["symbols"].items()
                                     if e.get("universes", {}).get(PRIMARY_UNIVERSE, {}).get("validated")),
     }
@@ -204,9 +209,10 @@ def study_markdown(study: dict[str, Any]) -> str:
     ca = study["cross_asset"]
     lines += ["", f"Activos evaluados: {ca['tested']}. Falsos positivos esperados por azar con umbral 0,90: "
               f"{ca['expected_false_positives_at_0_90']}. Validadas (universo principal): "
-              f"{', '.join(ca['validated_primary']) or 'ninguna'}. Supervivientes Benjamini-Hochberg: "
-              f"{', '.join(ca['bh_discoveries']) or 'ninguno'}.", ""]
-    lines += ["## Mejores candidatos fijos por activo (informativo, sin selección por fold)", ""]
+              f"{', '.join(ca['validated_primary']) or 'ninguna'}. Supervivientes Benjamini-Hochberg "
+              f"(FDR {st['fdr_q']:.0%}): {', '.join(ca['bh_discoveries']) or 'ninguno'}. "
+              f"Validadas y supervivientes: {', '.join(ca['validated_and_bh']) or 'ninguna'}.", ""]
+    lines += ["## Mejores candidatos fijos por activo (informativo, sin selección por fold ni holdout)", ""]
     for symbol, e in study["symbols"].items():
         rows = e.get("fixed_candidates", [])[:3]
         if rows:
