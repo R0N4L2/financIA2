@@ -47,3 +47,19 @@ jobs:
           $r = Get-Content data/runtime/installation_report.json -Raw | ConvertFrom-Json
           $r | Format-List project, status, hardware_profile, python_version, tests, real_trading_enabled
           if ($r.real_trading_enabled) { throw 'real trading must stay disabled' }
+
+  senales-datos-reales:
+    # Prueba con datos públicos reales. Las APIs externas pueden fallar o bloquear IPs de CI,
+    # así que este job informa pero no bloquea el PR.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e ".[providers]"
+      - name: Señales cripto (Coinbase, Binance bloquea IPs de EE. UU.)
+        run: financia2 senales BTC/USD ETH/USD SOL/USD --exchange coinbase --no-guardar
+      - name: Señales ETF y acciones (Yahoo Finance)
+        run: financia2 senales SPY QQQ AAPL --no-guardar

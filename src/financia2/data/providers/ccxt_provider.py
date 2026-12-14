@@ -22,13 +22,41 @@ class CCXTMarketDataProvider:
         rows = self.exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
         if not rows:
             raise ValueError(f"No OHLCV returned for {symbol}")
+        return self._to_frame(rows)
+
+    def fetch_ohlcv_history(self, symbol: str, timeframe: str = "1d", bars: int = 2500,
+                            page_limit: int = 1000, max_pages: int = 20) -> pl.DataFrame:
+        """Paginate forward from ``bars`` bars ago. Read-only public endpoint."""
+        if bars <= 0:
+            raise ValueError("bars must be positive")
+        step_ms = int(self.exchange.parse_timeframe(timeframe) * 1000)
+        since = self.exchange.milliseconds() - bars * step_ms
+        rows: list[list] = []
+        for _ in range(max_pages):
+            page = self.exchange.fetch_ohlcv(symbol, timeframe=timeframe, since=since, limit=page_limit)
+            if not page:
+                break
+            rows.extend(page)
+            next_since = int(page[-1][0]) + step_ms
+            if next_since <= since or len(page) < 2:
+                break
+            since = next_since
+            if since > self.exchange.milliseconds():
+                break
+        if not rows:
+            raise ValueError(f"No OHLCV returned for {symbol}")
+        frame = self._to_frame(rows)
+        return frame.unique(subset=["timestamp"], keep="last").sort("timestamp")
+
+    @staticmethod
+    def _to_frame(rows: list[list]) -> pl.DataFrame:
         return pl.DataFrame({
             "timestamp": pl.from_epoch([int(row[0]) for row in rows], time_unit="ms").dt.replace_time_zone("UTC"),
             "open": [float(row[1]) for row in rows],
             "high": [float(row[2]) for row in rows],
             "low": [float(row[3]) for row in rows],
             "close": [float(row[4]) for row in rows],
-            "volume": [float(row[5]) for row in rows],
+            "volume": [float(row[5] or 0) for row in rows],
         })
 
     def fetch_ticker(self, symbol: str) -> dict:

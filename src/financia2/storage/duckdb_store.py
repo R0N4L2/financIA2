@@ -52,6 +52,12 @@ class DuckDBStore:
                 strategy_id VARCHAR NOT NULL, version VARCHAR NOT NULL, name VARCHAR NOT NULL,
                 status VARCHAR NOT NULL, spec_json JSON NOT NULL, created_at TIMESTAMPTZ DEFAULT current_timestamp,
                 PRIMARY KEY(strategy_id, version))""",
+            """CREATE TABLE IF NOT EXISTS quant.signals (
+                signal_id VARCHAR PRIMARY KEY, experiment_id VARCHAR, symbol VARCHAR NOT NULL,
+                asset_class VARCHAR NOT NULL, timeframe VARCHAR NOT NULL, bar_timestamp TIMESTAMPTZ NOT NULL,
+                action VARCHAR NOT NULL, direction VARCHAR NOT NULL, strategy VARCHAR NOT NULL,
+                validated BOOLEAN NOT NULL, close DOUBLE, stop_price DOUBLE, suggested_fraction DOUBLE,
+                report_json JSON NOT NULL, created_at TIMESTAMPTZ DEFAULT current_timestamp)""",
             """CREATE TABLE IF NOT EXISTS trading.paper_balances (
                 account_id VARCHAR NOT NULL, asset VARCHAR NOT NULL, quantity DOUBLE NOT NULL,
                 updated_at TIMESTAMPTZ DEFAULT current_timestamp, PRIMARY KEY(account_id, asset))""",
@@ -81,6 +87,7 @@ class DuckDBStore:
             for statement in statements:
                 self._conn.execute(statement)
             self._conn.execute("INSERT OR IGNORE INTO meta.schema_migrations(version) VALUES ('0001_initial')")
+            self._conn.execute("INSERT OR IGNORE INTO meta.schema_migrations(version) VALUES ('0002_signals')")
 
     @contextmanager
     def transaction(self) -> Iterator[duckdb.DuckDBPyConnection]:
