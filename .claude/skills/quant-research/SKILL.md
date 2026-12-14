@@ -1,6 +1,6 @@
 ---
 name: quant-research
-description: Diseñar experimentos cuantitativos reproducibles y evitar sesgos de backtesting.
+description: Diseñar o revisar backtests, señales y experimentos cuantitativos sin sesgos (walk-forward, leakage).
 ---
 
 # Quant Research
