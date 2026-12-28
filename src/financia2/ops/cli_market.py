@@ -13,6 +13,7 @@ from typing import Any
 import typer
 
 from financia2.ops import market as mk
+from financia2.ops import polymarket as pm
 from financia2.ops.brokers.base import Quote
 from financia2.ops.output import ToolError, emit
 
@@ -124,3 +125,29 @@ def resumen(
         return mk.summary(market, symbol, tf, limit, **source)
 
     _run(build)
+
+
+@market_app.command("polymarket")
+def polymarket(
+    tema: str = typer.Argument(..., help="Tema a buscar, en inglés: bitcoin, fed, recession..."),
+    limit: int = typer.Option(..., "--limit", min=1, max=pm.MAX_SEARCH_LIMIT, help="Máximo de mercados (1-30)"),
+    min_liquidez: float = typer.Option(pm.DEFAULT_MIN_LIQUIDITY, "--min-liquidez", min=0,
+                                       help="Descarta mercados con menos liquidez (USD)"),
+    guardar: bool = typer.Option(False, "--guardar", help="Guarda la foto con su hora en el Data Lake (Bronze)"),
+) -> None:
+    """Probabilidades de eventos en Polymarket (INFORMATIVO: solo lectura, sin cuenta ni apuestas)."""
+    def build() -> Any:
+        lake_root = _settings()["storage"]["lake_root"] if guardar else None
+        return pm.search(tema, limit, min_liquidity=min_liquidez, lake_root=lake_root)
+
+    _run(build)
+
+
+@market_app.command("polymarket-historial")
+def polymarket_historial(
+    market_id: str = typer.Argument(..., help="Id numérico que devuelve `market polymarket`"),
+    limit: int = typer.Option(..., "--limit", min=1, max=pm.MAX_HISTORY_LIMIT, help="Número de puntos (1-200)"),
+    tf: str = typer.Option("1d", "--tf", help="1d (toda la vida del mercado) o 1h (último mes)"),
+) -> None:
+    """Cómo ha cambiado la probabilidad de un mercado de Polymarket (INFORMATIVO)."""
+    _run(lambda: pm.history(market_id, tf, limit))

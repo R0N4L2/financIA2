@@ -12,6 +12,13 @@ código de salida 1; rechazo de riesgo: código 2). Decisiones de diseño: `docs
 | `financia2 market quote --market crypto BTC/USDT` | bid/ask/last y su hora |
 | `financia2 market query "SELECT ... FROM ohlcv" --limit 50 [--db]` | SQL de solo lectura sobre el Data Lake (y la base como `rt`) |
 | `financia2 market resumen --market crypto BTC/USDT --tf 30m --tf 5m --limit 100` | Resumen multitemporal **informativo** |
+| `financia2 market polymarket "bitcoin" --limit 10 [--min-liquidez 1000] [--guardar]` | Probabilidades de eventos en Polymarket, **informativo** |
+| `financia2 market polymarket-historial <id> --limit 30 [--tf 1d\|1h]` | Evolución de una de esas probabilidades |
+
+**Polymarket** es solo lectura: API pública, sin cuenta, sin claves y sin ruta para apostar. Sus probabilidades son
+contexto y no entran en las señales, el jurado ni el Risk Engine. `--guardar` archiva la foto con su hora en Bronze
+(`source=polymarket`). Para usarla como variable de una estrategia tendría que superar la misma validación que las
+demás (walk-forward, DSR, holdout). Si la red o el país bloquean el acceso, devuelve `BLOCKED`.
 
 ## Broker y riesgo
 
