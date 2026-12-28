@@ -547,6 +547,14 @@ footer{max-width:1180px;margin:32px auto;padding:0 16px;color:var(--muted);font-
 """
 
 
+DASHBOARD_CSS = _CSS
+
+
+def render_signal_card(signal: Mapping[str, Any], idx: int) -> str:
+    """HTML ya escapado de una señal con su jurado, para la app de escritorio."""
+    return _signal_card(signal, idx)
+
+
 def render_html(data: dict) -> str:
     """Return the complete dashboard as a self-contained HTML document (no network, no JS)."""
     data = data if isinstance(data, Mapping) else {}

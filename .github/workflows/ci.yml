@@ -54,6 +54,16 @@ jobs:
           $r | Format-List project, status, hardware_profile, python_version, tests, real_trading_enabled
           if ($r.real_trading_enabled) { throw 'real trading must stay disabled' }
 
+      - name: App de escritorio en una ventana real (WebView2)
+        shell: cmd
+        run: .venv\Scripts\python.exe -m financia2.desktop --autoprueba app.json
+      - name: Resultado de la app
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path app.json) { Get-Content app.json }
+          if (Test-Path logs/app.log) { Get-Content logs/app.log -Tail 40 }
+
   senales-datos-reales:
     # Prueba con datos públicos reales. Las APIs externas pueden fallar o bloquear IPs de CI,
     # así que este job informa pero no bloquea el PR.

@@ -403,3 +403,11 @@ def test_signal_jury_veto_is_named(tmp_path, store):
     ev = _gate(tmp_path, store).evaluate("crypto", "BTC/USDT", "buy", notional=100)
     assert ev.reasons[:2] == ["SIGNAL_ZERO_SIZE", "SIGNAL_JURY_VETO"]
     assert ev.compact()["signal"]["jury"] == "VETO"
+
+
+@pytest.mark.parametrize("age_s,approved", [(-2.0, True), (-60.0, False), (29.0, True), (31.0, False)])
+def test_quote_age_tolerates_small_clock_skew_only(tmp_path, store, age_s, approved):
+    """Una cotización recibida después de empezar el control no es un dato inválido; una futura sí."""
+    _signal(store)
+    ev = _gate(tmp_path, store, FakeBroker(age_s=age_s)).evaluate("crypto", "BTC/USDT", "buy", notional=100)
+    assert ev.approved is approved, ev.reasons

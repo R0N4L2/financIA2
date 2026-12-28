@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- Sin red: todo llega por el puente local. El puente de pywebview necesita 'unsafe-eval'. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>FinancIA2</title>
+<style>
+/*DASHBOARD_CSS*/
+html,body{height:100%}
+body{display:flex;flex-direction:column;font-size:15px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:7px 14px;font-weight:600}
+button:hover:not(:disabled){border-color:var(--strat)}
+button:disabled{opacity:.55;cursor:default}
+button.main{background:var(--strat-btn);border-color:var(--strat-btn);color:#fff}
+button.link{border:0;background:none;padding:4px 6px;color:var(--hold-a)}
+:focus-visible{outline:2px solid var(--strat);outline-offset:2px}
+:root{--strat-btn:#1f6dc4}
+input,select{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;min-width:0}
+.bar{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 24px 0}
+.bar-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar h1{font-size:1.25rem}
+.bar .when{margin-left:auto;text-align:right}
+.tabs{display:flex;gap:4px;margin-top:10px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--muted)}
+.tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--strat)}
+.view{flex:1;overflow:auto;padding:20px 24px 32px}
+.view>*{max-width:1180px;margin-left:auto;margin-right:auto}
+.view h2,dialog h2{margin:0 0 12px;font-size:1.15rem}
+.view .card{margin-top:0;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.split{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:980px){.grid2{grid-template-columns:1fr}.split{grid-template-columns:200px minmax(0,1fr)}}
+.big{font-size:2rem;font-weight:700;line-height:1.2}
+.up{color:var(--buy)}.down{color:var(--sell)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.list{display:flex;flex-direction:column;gap:8px}
+.list button{display:block;width:100%;text-align:left;font-weight:500;padding:10px 12px}
+.list button[aria-current=true]{border-color:var(--strat);box-shadow:inset 3px 0 0 var(--strat)}
+.list .group{color:var(--muted);font-size:.85rem;font-weight:600;margin-top:8px}
+.note{background:var(--none-bg);border-radius:8px;padding:10px 14px;margin:0 0 16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+.stats dt{color:var(--muted);font-size:.85rem}.stats dd{margin:0;font-weight:600;font-size:1.1rem;font-variant-numeric:tabular-nums}
+.setting{display:flex;justify-content:space-between;gap:24px;align-items:center;padding:14px 0;border-top:1px solid var(--border)}
+.setting:first-of-type{border-top:0}.setting p{margin:2px 0 0}
+.switch{flex:none;width:48px;height:28px;border-radius:999px;padding:2px;background:var(--none-bg);border:1px solid var(--muted)}
+.switch::before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.switch[aria-checked=true]{background:var(--strat-btn);border-color:var(--strat-btn)}
+.switch[aria-checked=true]::before{transform:translateX(20px);background:#fff}
+@media (prefers-reduced-motion:reduce){.switch::before{transition:none}}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}.checks label{display:flex;gap:6px;align-items:center}
+.plot{position:relative}.plot svg{display:block;width:100%;height:auto}
+.plot .tip{position:absolute;top:4px;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:.85rem;white-space:nowrap}
+.plot .cross{stroke:var(--muted);stroke-width:1}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:8px;max-width:80vw}
+dialog{border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);width:min(760px,94vw);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.holding{display:grid;grid-template-columns:150px 1fr 1fr 1fr 36px;gap:8px;margin-bottom:8px}
+.holding button{padding:4px}
+.error{color:var(--sell);font-weight:600;min-height:1.4em;margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-top">
+    <h1>FinancIA2</h1><span class="pill warn-pill">Modo simulado: sin dinero real</span>
+    <span class="when muted small" id="when" role="status">Abriendo…</span>
+    <button class="main" id="run" disabled>Actualizar ahora</button>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+</header>
+<div class="view" id="view" role="tabpanel" tabindex="-1"><p class="empty">Cargando tus datos…</p></div>
+<div class="toast" id="toast" role="alert" hidden></div>
+<dialog id="dialog"></dialog>
+<script>
+"use strict";
+const TABS = [["resumen", "Resumen"], ["senales", "Señales"], ["carteras", "Carteras"], ["auto", "Automático"]];
+const ACTION = {"COMPRAR": "buy", "VENDER": "sell", "MANTENER": "hold", "NO OPERAR": "none"};
+const VERDICT = {APRUEBA: "aprueba", REDUCE: "reduce el tamaño", RECHAZA: "rechaza", VETO: "veta", SIN_QUORUM: "sin votos suficientes", NO_APLICA: "no aplica"};
+const REASON = {SIGNAL_NOT_VALIDATED: "la señal no está validada", SIGNAL_STALE: "la señal es antigua", STALE_MARKET_DATA: "la cotización no es reciente (¿mercado cerrado?)",
+  SPREAD_TOO_WIDE: "no hay precio de compra y venta fiable", AGENT_HALTED: "las compras están en pausa", DAILY_LOSS_LIMIT_REACHED: "se alcanzó la pérdida máxima del día",
+  MAX_POSITION_CVAR_EXCEEDED: "demasiado riesgo para una sola posición", NETWORK: "no hubo conexión", NO_PRICE: "sin precio", DUPLICATE_ORDER: "ya se había enviado",
+  ABOVE_SIGNAL_SUGGESTED_SIZE: "supera el tamaño recomendado", MAX_POSITION_FRACTION_EXCEEDED: "supera el tamaño máximo por posición"};
+const S = {tab: "resumen", data: null, version: null, signal: null, wallet: null, job: null};
+const $ = id => document.getElementById(id);
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false));
+  return el;
+}
+const nf = (d, extra) => new Intl.NumberFormat("es", {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always", ...extra});
+const money = v => v == null ? "—" : nf(2).format(v) + " USD";
+const price = v => v == null ? "—" : nf(Math.abs(v) >= 1 ? 2 : 6).format(v);
+const qty = v => new Intl.NumberFormat("es", {maximumFractionDigits: 8}).format(v);
+const pct = v => v == null ? "—" : nf(2, {signDisplay: "exceptZero"}).format(v * 100) + " %";
+const when = iso => iso ? new Date(iso).toLocaleString("es", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "—";
+const day = iso => new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDateString("es", {day: "numeric", month: "short", year: "numeric"});
+/* Signo, flecha y color: nunca solo color. */
+function gain(v, ratio, cls) {
+  if (v == null) return h("span", {class: cls}, "—");
+  const zero = Math.abs(v) < 0.005;
+  return h("span", {class: `${cls || ""} ${zero ? "" : v > 0 ? "up" : "down"}`},
+    zero ? "" : v > 0 ? "▲ " : "▼ ", (zero ? "" : v > 0 ? "+" : "−") + money(Math.abs(v)), ratio == null || zero ? "" : ` (${pct(ratio)})`);
+}
+let toastTimer;
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 5000); }
+
+async function call(name, ...args) {
+  try { return await window.pywebview.api[name](...args); }
+  catch (e) { return {ok: false, error: "La app no respondió. Ciérrala y vuelve a abrirla."}; }
+}
+async function act(name, ...args) {
+  const r = await call(name, ...args);
+  if (!r.ok) toast(r.error); else await refresh();
+  return r;
+}
+
+/* ---- gráfico de ganancia/pérdida: una sola serie, con lectura al pasar el ratón ---- */
+function chart(history, label, W = 860) {
+  if (history.length < 2) return h("p", {class: "empty"}, "La curva aparecerá a partir del segundo día de uso: se guarda un punto por día.");
+  const H = 190, L = 74, R = 12, T = 12, B = 26, vals = history.map(p => p[1]);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const raw = Math.max(hi - lo, 1) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag;
+  lo = Math.floor(lo / step) * step; hi = Math.max(Math.ceil(hi / step) * step, lo + step);
+  const x = i => L + (W - L - R) * i / (history.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const s = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+  const last = history[history.length - 1];
+  const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": `${label}: ${money(last[1])} el ${day(last[0])}`});
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    svg.append(s("line", {class: Math.abs(v) < step / 1e3 ? "zero" : "grid", x1: L, x2: W - R, y1: y(v), y2: y(v)}),
+      s("text", {class: "axis", x: L - 8, y: y(v) + 4, "text-anchor": "end"}, nf(step < 1 ? 2 : 0).format(v)));
+  }
+  svg.append(s("text", {class: "axis", x: L, y: H - 6}, day(history[0][0])), s("text", {class: "axis", x: W - R, y: H - 6, "text-anchor": "end"}, day(last[0])),
+    s("path", {class: "line strat", d: history.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")}));
+  const cross = s("line", {class: "cross", y1: T, y2: H - B, visibility: "hidden"}), dot = s("circle", {r: 4, fill: "var(--strat)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"});
+  svg.append(cross, dot);
+  const tip = h("div", {class: "tip", hidden: true}), box = h("div", {class: "plot"}, svg, tip);
+  svg.addEventListener("pointermove", e => {
+    const m = svg.getScreenCTM(), px = (e.clientX - m.e) / m.a;
+    const i = Math.max(0, Math.min(history.length - 1, Math.round((px - L) / (W - L - R) * (history.length - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(history[i][1]));
+    [cross, dot].forEach(n => n.setAttribute("visibility", "visible"));
+    tip.replaceChildren(day(history[i][0]) + " · ", gain(history[i][1])); tip.hidden = false;
+    const left = x(i) * m.a + m.e - box.getBoundingClientRect().left;
+    tip.style.left = Math.max(0, Math.min(left + 10, box.clientWidth - tip.offsetWidth)) + "px";
+  });
+  svg.addEventListener("pointerleave", () => { tip.hidden = true; [cross, dot].forEach(n => n.setAttribute("visibility", "hidden")); });
+  return box;
+}
+
+function table(head, rows) {
+  return h("div", {class: "table-wrap"}, h("table", {},
+    h("thead", {}, h("tr", {}, head.map(([t, n]) => h("th", {scope: "col", class: n ? "num" : null}, t)))),
+    h("tbody", {}, rows.map(r => h("tr", {}, r.map((c, i) => h("td", {class: head[i][1] ? "num" : null}, c)))))));
+}
+const orderText = o => o.ok ? `${o.side === "buy" ? "Compra" : "Venta"} simulada de ${o.symbol}`
+  : `${o.symbol}: no se operó porque ${(o.reason || "").split(",").map(r => REASON[r] || "no pasó el control de riesgo").filter((r, i, a) => a.indexOf(r) === i).join(" y ")}`;
+
+/* ---- vistas ---- */
+function simulatorNote(d) {
+  if (d.wallets.some(w => w.kind === "simulada" && w.orders.length)) return null;
+  const valid = d.signals.filter(s => s.status === "VALIDADA").length;
+  if (!d.config.simulate) return h("p", {class: "note"}, "El simulador todavía no opera solo. ", h("button", {class: "link", onclick: () => go("auto")}, "Actívalo en Automático"));
+  return h("p", {class: "note"}, valid ? "El simulador aún no ha hecho operaciones." : "El simulador aún no ha operado: solo compra con señales validadas y ahora mismo no hay ninguna.");
+}
+function totalCard(title, t, empty) {
+  return h("section", {class: "card"}, h("h2", {}, title), t.count ? [
+    h("div", {}, gain(t.pnl, t.pnl_pct, "big")),
+    h("p", {class: "muted small"}, `Valor actual ${money(t.equity)} · Aportado ${money(t.invested)}`),
+    t.pnl == null ? h("p", {class: "small"}, "Falta el precio actual o el de compra de algún activo; míralo en Carteras.") : null,
+    chart(t.history, title, 520)] : empty);
+}
+function viewResumen(d) {
+  return [
+    d.halt ? h("p", {class: "warn"}, "Las compras simuladas están en pausa. ", h("button", {class: "link", onclick: () => go("auto")}, "Ver")) : null,
+    h("div", {class: "grid2"},
+      totalCard("Mis carteras", d.totals.propio, [h("p", {}, "Anota lo que tienes en tus cuentas (Binance, bróker, billetera…) y verás aquí cuánto ganas o pierdes. No se piden claves."),
+        h("button", {onclick: () => walletDialog()}, "Agregar cartera")]),
+      totalCard("Simulador", d.totals.simulado, h("p", {class: "empty"}, "Sin simuladores."))),
+    simulatorNote(d),
+    h("section", {class: "card"}, h("h2", {}, "Señales de ahora"), d.signals.length ? table(
+      [["Activo"], ["Qué dice"], ["Estado"], ["Jurado"], ["Precio", 1], [""]],
+      d.signals.map(s => [h("strong", {}, s.symbol), h("span", {class: "pill " + (ACTION[s.action] || "none")}, s.action),
+        s.status === "VALIDADA" ? "Validada" : "Solo informativa", VERDICT[s.jury] || "—", price(s.close),
+        h("button", {class: "link", "aria-label": "Ver detalle de " + s.symbol, onclick: () => { S.signal = s.symbol; go("senales"); }}, "Ver detalle")]))
+      : h("p", {class: "empty"}, S.job === "analisis" ? "Analizando el mercado por primera vez…" : "Aún no hay señales. Pulsa «Actualizar ahora»."))];
+}
+function viewSenales(d) {
+  if (!d.signals.length) return [h("p", {class: "empty"}, "Aún no hay señales. Pulsa «Actualizar ahora».")];
+  const current = d.signals.find(s => s.symbol === S.signal) || d.signals[0];
+  const detail = h("div", {});
+  detail.innerHTML = current.html; /* generado y escapado en Python (dashboard/render.py) */
+  return [h("div", {class: "split"}, h("div", {class: "list"}, d.signals.map(s =>
+    h("button", {"aria-current": s === current, onclick: () => { S.signal = s.symbol; render(); }},
+      h("div", {class: "row between"}, h("strong", {}, s.symbol), h("span", {class: "pill " + (ACTION[s.action] || "none")}, s.action)),
+      h("div", {class: "muted small"}, s.status === "VALIDADA" ? "Validada" : "Solo informativa")))), detail)];
+}
+function viewCarteras(d) {
+  const current = d.wallets.find(w => w.id === S.wallet) || d.wallets[0];
+  const group = (name, key) => { const ws = d.wallets.filter(w => w.group === key); return ws.length ? [h("div", {class: "group"}, name), ws.map(w =>
+    h("button", {"aria-current": w === current, onclick: () => { S.wallet = w.id; render(); }}, h("strong", {}, w.name), h("div", {class: "small"}, gain(w.pnl, w.pnl_pct))))] : []; };
+  return [h("div", {class: "split"},
+    h("div", {class: "list"}, h("button", {class: "main", style: "text-align:center;font-weight:600", onclick: () => walletDialog()}, "Agregar cartera"), group("Mis carteras", "propio"), group("Simuladas", "simulado")),
+    current ? walletCard(current) : h("p", {class: "empty"}, "Aún no tienes carteras."))];
+}
+function walletCard(w) {
+  const stat = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
+  return h("section", {class: "card"},
+    h("div", {class: "row between"}, h("h2", {}, w.name), w.kind === "manual" ? h("div", {class: "row"},
+      h("button", {onclick: () => walletDialog(w)}, "Editar"), h("button", {onclick: () => removeDialog(w)}, "Quitar")) : h("span", {class: "pill info"}, "Simulada")),
+    h("div", {}, gain(w.pnl, w.pnl_pct, "big")),
+    h("dl", {class: "stats"}, stat("Valor actual", money(w.equity)), stat("Aportado", money(w.invested)), stat("Efectivo", money(w.cash)),
+      w.realized == null ? null : [stat("Ganancia ya cerrada", gain(w.realized)), stat("Ganancia abierta", gain(w.unrealized)), stat("Comisiones", money(w.fees))]),
+    chart(w.history, w.name), h("h3", {style: "margin-top:16px"}, "Activos"),
+    w.positions.length ? table([["Activo"], ["Cantidad", 1], ["Precio de compra", 1], ["Precio actual", 1], ["Valor", 1], ["Ganancia", 1], ["Precio del"]],
+      w.positions.map(p => [h("strong", {}, p.asset), qty(p.qty), price(p.avg_price), price(p.price), money(p.value), gain(p.pnl, p.pnl_pct), when(p.priced_at)]))
+      : h("p", {class: "empty"}, "Solo hay efectivo."),
+    w.orders.length ? [h("h3", {style: "margin-top:16px"}, "Operaciones simuladas"), table([["Fecha"], ["Activo"], ["Operación"], ["Cantidad", 1], ["Precio", 1], ["Importe", 1], ["Comisión", 1]],
+      w.orders.map(o => [when(o.at), o.symbol, o.side === "buy" ? "Compra" : "Venta", qty(o.qty), price(o.price), money(o.notional), money(o.fee)]))] : null);
+}
+function viewAuto(d) {
+  const c = d.config, last = d.last_run;
+  const toggle = (label, on, fn, off) => h("button", {class: "switch", role: "switch", "aria-checked": String(!!on), "aria-label": label, disabled: off, onclick: fn});
+  const setting = (title, text, control) => h("div", {class: "setting"}, h("div", {}, h("strong", {}, title), h("p", {class: "muted small"}, text)), control);
+  const save = changes => act("guardar_ajustes", changes);
+  const checks = d.symbols.map(s => h("label", {}, h("input", {type: "checkbox", value: s, checked: c.symbols.includes(s), onchange: e => {
+    const chosen = [...e.target.closest(".checks").querySelectorAll("input:checked")].map(i => i.value);
+    if (!chosen.length) { e.target.checked = true; toast("Elige al menos un activo"); } else save({symbols: chosen}); }}), s));
+  return [h("section", {class: "card"}, h("h2", {}, "Ejecución automática"),
+      setting("Actualizar solo", "Descarga precios, calcula señales, consulta al jurado y actualiza tus carteras.", toggle("Actualizar solo", c.enabled, () => save({enabled: !c.enabled}))),
+      setting("Cada cuánto", "Las señales usan velas diarias; más a menudo no las mejora.", h("select", {"aria-label": "Cada cuánto", onchange: e => save({hours: Number(e.target.value)})},
+        d.hours.map(n => h("option", {value: n, selected: n === c.hours}, `Cada ${n} horas`)))),
+      setting("También con la app cerrada", d.task.supported ? "Crea una tarea en Windows para tu usuario. Funciona con el computador encendido y tu sesión iniciada." : "Disponible solo en Windows.",
+        toggle("También con la app cerrada", d.task.installed, async e => { e.target.disabled = true; await act("tarea_windows", !d.task.installed); }, !d.task.supported)),
+      setting("Operar solo en el simulador", "Compra y vende con dinero ficticio siguiendo las señales validadas y los límites de riesgo.", toggle("Operar solo en el simulador", c.simulate, () => save({simulate: !c.simulate}))),
+      setting(d.halt ? "Compras en pausa" : "Pausar compras", d.halt ? `Desde ${when(d.halt.since)}. ${d.halt.reason || ""}` : "Detiene todas las compras simuladas. Las ventas siguen permitidas.",
+        h("button", {onclick: () => act(d.halt ? "reanudar" : "pausar")}, d.halt ? "Reanudar compras" : "Pausar compras"))),
+    h("section", {class: "card"}, h("h2", {}, "Activos que se analizan"), h("div", {class: "checks"}, checks)),
+    h("section", {class: "card"}, h("h2", {}, "Última ejecución"), last.finished_at ? [
+      h("p", {}, `${when(last.finished_at)}: ${last.signals} ${last.signals === 1 ? "señal calculada" : "señales calculadas"}.`),
+      last.orders.length ? h("ul", {}, last.orders.map(o => h("li", {}, orderText(o)))) : null,
+      last.errors.length ? h("details", {class: "more"}, h("summary", {}, `${last.errors.length} ${last.errors.length === 1 ? "aviso" : "avisos"}`), h("ul", {}, last.errors.map(e => h("li", {class: "small"}, e)))) : null]
+      : h("p", {class: "empty"}, "Todavía no se ha ejecutado."))];
+}
+
+/* ---- diálogos ---- */
+function closeDialog() { $("dialog").close(); }
+function removeDialog(w) {
+  $("dialog").replaceChildren(h("h2", {}, `¿Quitar «${w.name}»?`), h("p", {}, "Dejará de aparecer en la app. No afecta a tu cuenta real."),
+    h("div", {class: "row"}, h("button", {class: "main", onclick: async () => { closeDialog(); await act("quitar_cartera", w.id); }}, "Quitar cartera"), h("button", {onclick: closeDialog}, "Cancelar")));
+  $("dialog").showModal();
+}
+function walletDialog(w) {
+  const name = h("input", {id: "w-name", maxlength: 60, value: w ? w.name : "", placeholder: "Ej.: Binance", style: "width:100%"});
+  const rows = h("div", {}), error = h("p", {class: "error", role: "alert"});
+  const add = x => {
+    x = x || {market: "crypto"};
+    const asset = h("input", {"aria-label": "Activo", value: x.asset || ""}), cost = h("input", {"aria-label": "Precio medio de compra en USD", inputmode: "decimal", value: x.avg_price == null ? "" : String(x.avg_price).replace(".", ",")});
+    const kind = h("select", {"aria-label": "Tipo"}, [["crypto", "Cripto"], ["us", "Acción o ETF"], ["cash", "Efectivo"]].map(([v, t]) => h("option", {value: v, selected: v === x.market}, t)));
+    const sync = () => { asset.placeholder = {crypto: "BTC", us: "AAPL", cash: "USD"}[kind.value]; cost.disabled = kind.value === "cash"; cost.placeholder = cost.disabled ? "No aplica" : "Precio en USD"; if (cost.disabled) cost.value = ""; };
+    kind.addEventListener("change", sync); sync();
+    const row = h("div", {class: "holding"}, kind, asset, h("input", {"aria-label": "Cantidad", inputmode: "decimal", placeholder: "Cantidad", value: x.qty == null ? "" : String(x.qty).replace(".", ",")}), cost,
+      h("button", {type: "button", "aria-label": "Quitar fila", onclick: () => row.remove()}, "✕"));
+    rows.append(row);
+  };
+  (w ? w.holdings : [null]).forEach(add);
+  /* "1.234,5" y "1234.5" son válidos; "1.234" es ambiguo y se rechaza. */
+  const num = t => { t = t.trim().replace(/\s/g, ""); if (t.includes(",")) return /^\d{1,3}(\.\d{3})*,\d+$|^\d+,\d+$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : "x";
+    if (/^[1-9]\d{0,2}\.\d{3}$/.test(t)) throw new Error(`«${t}» se puede leer de dos formas. Escribe ${t.replace(".", "")} o ${t.replace(".", ",")}.`); return t; };
+  const save = async e => {
+    e.preventDefault(); error.textContent = "";
+    let holdings;
+    try { holdings = [...rows.children].map(r => { const [k, a, q, p] = r.querySelectorAll("select,input"); return {market: k.value, asset: a.value, qty: num(q.value), avg_price: p.value.trim() ? num(p.value) : null}; }); }
+    catch (err) { error.textContent = err.message; return; }
+    const r = await call("guardar_cartera", {id: w ? w.id : null, name: name.value, holdings});
+    if (!r.ok) { error.textContent = r.error; return; }
+    S.wallet = r.id; S.tab = "carteras"; closeDialog(); await refresh();
+  };
+  $("dialog").replaceChildren(h("form", {onsubmit: save}, h("h2", {}, w ? "Editar cartera" : "Agregar cartera"),
+    h("p", {class: "muted small"}, "Escribe lo que tienes. Se guarda solo en este computador y no se conecta a tu cuenta."),
+    h("label", {for: "w-name"}, "Nombre"), name, h("h3", {style: "margin-top:16px"}, "Activos"), rows,
+    h("button", {type: "button", onclick: () => add()}, "Agregar otro activo"),
+    h("p", {class: "muted small"}, "Sin precio de compra se muestra el valor, pero no la ganancia."), error,
+    h("div", {class: "row"}, h("button", {class: "main", type: "submit"}, "Guardar cartera"), h("button", {type: "button", onclick: closeDialog}, "Cancelar"))));
+  $("dialog").showModal(); name.focus();
+}
+
+/* ---- ciclo de la página ---- */
+const VIEWS = {resumen: viewResumen, senales: viewSenales, carteras: viewCarteras, auto: viewAuto};
+function render() {
+  $("tabs").replaceChildren(...TABS.map(([id, label]) => h("button", {role: "tab", "aria-selected": String(S.tab === id), onclick: () => go(id)}, label)));
+  if (!S.data) return;
+  const view = $("view"), top = view.scrollTop;
+  view.replaceChildren(...VIEWS[S.tab](S.data).filter(Boolean)); view.scrollTop = top;
+}
+function go(tab) { S.tab = tab; render(); $("view").scrollTop = 0; }
+function status(p) {
+  const d = S.data, text = p.job ? (p.messages[p.messages.length - 1] || (p.job === "precios" ? "Actualizando precios…" : "Analizando…"))
+    : !d ? "Abriendo…" : (d.last_run.finished_at ? "Actualizado " + when(d.last_run.finished_at) : "Sin actualizar todavía") + (d.next_run ? " · próxima " + when(d.next_run) : d.config.enabled ? "" : " · automático apagado");
+  if ($("when").textContent !== text) $("when").textContent = text;
+  $("run").disabled = !!p.job; $("run").textContent = p.job === "analisis" ? "Actualizando…" : "Actualizar ahora";
+}
+async function refresh() {
+  const d = await call("estado");
+  if (!d.ok) { if (!S.data) $("view").replaceChildren(h("p", {class: "empty"}, d.error)); return false; }
+  S.data = d; render(); return true;
+}
+async function poll() {
+  const p = await call("progreso");
+  if (p.ok) {
+    const changed = p.version !== S.version || p.job !== S.job; S.job = p.job;
+    if (changed && await refresh()) S.version = p.version;
+    status(p);
+    if (S.data) document.body.dataset.ready = "1";
+  }
+  setTimeout(poll, S.job ? 1500 : 4000);
+}
+window.addEventListener("error", e => document.body.dataset.error = e.message);
+window.addEventListener("unhandledrejection", e => document.body.dataset.error = String(e.reason));
+$("run").addEventListener("click", async () => { $("run").disabled = true; await call("analizar"); S.version = null; });
+render();
+if (window.pywebview && window.pywebview.api && window.pywebview.api.progreso) poll(); else window.addEventListener("pywebviewready", poll, {once: true});
+</script>
+</body>
+</html>

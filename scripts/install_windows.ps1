@@ -143,7 +143,7 @@ try {
 
     # 'speed' = Numba (~35 MB): acelera el HMM ~4x con resultados idénticos. Es opcional: si su
     # instalación falla (antivirus, wheel no disponible), se instala sin él y todo sigue funcionando.
-    $Extras = @('providers', 'dev', 'speed')
+    $Extras = @('providers', 'dev', 'app', 'speed')
     if ($InstallAgents) { $Extras += 'agents' }
     if ($InstallResearchExtras) {
         Write-Warning 'Extras de research: más tiempo, espacio y dependencias nativas.'

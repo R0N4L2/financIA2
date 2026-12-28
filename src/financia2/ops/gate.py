@@ -32,6 +32,7 @@ from financia2.ops.output import ToolError, round_sig
 from financia2.risk.engine import Decision, OrderIntent, RiskContext, RiskEngine, RiskLimits
 from financia2.storage.duckdb_store import DuckDBStore
 
+MAX_CLOCK_SKEW_SECONDS = 5.0
 BUY_ACTIONS = {"COMPRAR", "MANTENER"}
 _FRACTION_KEYS = ("max_position_fraction", "max_portfolio_exposure_fraction", "max_daily_loss_fraction",
                   "max_position_cvar_fraction")
@@ -278,7 +279,12 @@ class Gate:
         position_value = abs(position.market_value or 0.0) if position else 0.0
         gross = sum(abs(p.market_value or 0.0) for p in snapshot.positions)
         spread = quote.spread_bps()
-        age = (now.timestamp() * 1000 - quote.timestamp_ms) / 1000 if quote.timestamp_ms else math.inf
+        # La edad se mide al recibir la cotización, no al empezar: pedir la cuenta y el precio tarda, y una
+        # cotización más nueva que ``now`` daba edad negativa y rechazo. Se tolera un pequeño desfase de
+        # reloj con el exchange; una fecha claramente futura sigue siendo negativa y se rechaza.
+        age = (self.clock().timestamp() * 1000 - quote.timestamp_ms) / 1000 if quote.timestamp_ms else math.inf
+        if -MAX_CLOCK_SKEW_SECONDS <= age < 0:
+            age = 0.0
         context = {"equity": float(snapshot.equity), "cash": float(snapshot.cash), "day_start_equity": start,
                    "daily_pnl": float(snapshot.equity) - start, "position_value": position_value,
                    "spread_bps": spread, "data_age_s": None if math.isinf(age) else round(max(age, 0.0), 1),

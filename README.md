@@ -142,6 +142,12 @@ Antes de cualquier uso real futuro se requerirá una implementación separada de
 `broker order` aplica siempre el Risk Engine (5 % por posición, 2 % de pérdida diaria, CVaR, señal validada).
 Guía: `docs/operations/AGENTE_CLI.md`.
 
+### App de escritorio
+
+`ABRIR_APP.bat` (o `python -m financia2.desktop`, extra `app`) abre una ventana nativa con señales, jurado,
+carteras con ganancias y pérdidas, y ejecución automática. Sin servidor ni puertos. Ver
+`docs/operations/APP_ESCRITORIO.md`.
+
 ## 9. Migración desde FinancIA
 
 Ver `docs/migration/financia_v1_to_v2.md`. La migración debe conservar el dashboard y los conectores útiles, pero no copiar directamente los patrones antiguos de SQLite/Pandas ni el bucle Anthropic monolítico. Se recomienda portar las capacidades por adaptadores, no mover los archivos sin rediseño.
