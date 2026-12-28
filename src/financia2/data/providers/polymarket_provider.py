@@ -8,10 +8,10 @@ from typing import Any
 import httpx
 
 GAMMA_URL = "https://gamma-api.polymarket.com"
-CLOB_URL = "https://clob.polymarket.com"
+DATA_URL = "https://data-api.polymarket.com"  # the CLOB /prices-history was retired (HTTP 410)
 SEARCH_EVENTS = 20  # events per search; each one groups one or more markets
-# timeframe -> (fidelity in minutes, window); in this API the interval "1m" means one MONTH.
-HISTORY_WINDOWS = {"1h": (60, "1m"), "1d": (1440, "max")}
+# timeframe -> (bucket in seconds, window); in this API the interval "1m" means one MONTH.
+HISTORY_WINDOWS = {"1h": (3600, "1m"), "1d": (86400, "max")}
 
 
 class PolymarketProvider:
@@ -32,7 +32,7 @@ class PolymarketProvider:
         return response.json()
 
     def search(self, query: str) -> list[dict[str, Any]]:
-        """Open markets matching ``query``, most traded first."""
+        """Open markets matching ``query``, most traded in the last 24 h first."""
         if not query.strip():
             raise ValueError("query is required")
         payload = self._get(f"{GAMMA_URL}/public-search", {
@@ -46,7 +46,7 @@ class PolymarketProvider:
                 market = parse_market(raw)
                 if market and not market["closed"] and market["active"]:
                     found[market["id"]] = market | {"event": clean_text(event.get("title"))}
-        return sorted(found.values(), key=lambda m: m["volume"] or 0, reverse=True)
+        return sorted(found.values(), key=lambda m: (m["volume_24h"] or 0, m["volume"] or 0), reverse=True)
 
     def market(self, market_id: str) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9]{1,20}", market_id):
@@ -60,16 +60,16 @@ class PolymarketProvider:
         """[(epoch seconds, probability), ...] oldest first."""
         if timeframe not in HISTORY_WINDOWS:
             raise ValueError(f"timeframe must be one of {sorted(HISTORY_WINDOWS)}")
-        fidelity, interval = HISTORY_WINDOWS[timeframe]
-        payload = self._get(f"{CLOB_URL}/prices-history",
-                            {"market": token_id, "interval": interval, "fidelity": fidelity})
+        bucket, interval = HISTORY_WINDOWS[timeframe]
+        payload = self._get(f"{DATA_URL}/v2/prices-history",
+                            {"token_id": token_id, "interval": interval, "bucket_seconds": bucket})
         if not isinstance(payload, dict):
             raise ValueError("Unexpected Polymarket history response")
         points: dict[int, float] = {}
-        for item in payload.get("history") or []:
-            price = probability(item.get("p"))
-            if price is not None and item.get("t"):
-                points[int(item["t"])] = price
+        for item in payload.get("data") or []:
+            price = probability(item.get("price"))
+            if price is not None and item.get("timestamp"):
+                points[int(item["timestamp"])] = price
         return sorted(points.items())
 
 
@@ -116,7 +116,8 @@ def parse_market(raw: Any) -> dict[str, Any] | None:
     return {
         "id": str(raw["id"]), "question": clean_text(raw.get("question")), "outcome": clean_text(outcomes[0], 40),
         "probability": price, "bid": probability(raw.get("bestBid")), "ask": probability(raw.get("bestAsk")),
-        "volume": first("volumeNum", "volume"), "liquidity": first("liquidityNum", "liquidity"),
+        "volume": first("volumeNum", "volume"), "volume_24h": first("volume24hr"),
+        "liquidity": first("liquidityNum", "liquidity"),
         "end_date": raw.get("endDate"), "updated_at": raw.get("updatedAt"),
         "active": raw.get("active") is not False, "closed": bool(raw.get("closed")),
         "token_id": str(tokens[0]) if tokens else None,

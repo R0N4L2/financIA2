@@ -20,7 +20,8 @@ NOW = datetime(2026, 12, 28, 19, 0, tzinfo=UTC)
 def raw_market(id_="101", volume=5000.0, liquidity=20000.0, **extra):
     return {"id": id_, "question": "Will Bitcoin\nreach $150k?", "outcomes": '["Yes", "No"]',
             "outcomePrices": '["0.355", "0.645"]', "clobTokenIds": '["777", "888"]', "bestBid": 0.35,
-            "bestAsk": 0.36, "volumeNum": volume, "liquidityNum": liquidity, "active": True, "closed": False,
+            "bestAsk": 0.36, "volumeNum": 9e6, "volume24hr": volume, "liquidityNum": liquidity,
+            "active": True, "closed": False,
             "endDate": "2027-01-31T00:00:00Z", **extra}
 
 
@@ -36,7 +37,7 @@ def provider(markets=(), history=(), status=200, body=None, seen=None):
             return httpx.Response(200, json={"events": [{"title": "BTC", "markets": list(markets)}]})
         if request.url.path.startswith("/markets/"):
             return httpx.Response(200, json=markets[0])
-        return httpx.Response(200, json={"history": list(history)})
+        return httpx.Response(200, json={"data": list(history), "pagination": {"has_more": False}})
 
     return PolymarketProvider(client=httpx.Client(transport=httpx.MockTransport(handler)))
 
@@ -49,7 +50,7 @@ def test_search_orders_filters_and_marks_as_context():
     assert [r[0] for r in out["rows"]] == ["2", "1"]
     assert dict(zip(out["cols"], out["rows"][0], strict=True)) == {
         "id": "2", "pregunta": "Will Bitcoin reach $150k?", "resultado": "Yes", "prob": 0.355, "bid": 0.35,
-        "ask": 0.36, "vol_usd": 900, "liq_usd": 20000, "cierre": "2027-01-31"}
+        "ask": 0.36, "vol24h_usd": 900, "liq_usd": 20000, "cierre": "2027-01-31"}
     assert out["informativo"] is True and "no es señal" in out["nota"]
     assert out["total"] == 2 and out["descartados_sin_liquidez"] == 1
     assert seen[0].method == "GET" and seen[0].url.params["q"] == "bitcoin"
@@ -86,12 +87,11 @@ def test_snapshot_is_saved_in_bronze_with_ingestion_time(tmp_path):
 
 def test_history_sorted_deduplicated_and_limited():
     seen = []
-    points = [{"t": 300, "p": 0.3}, {"t": 100, "p": 0.1}, {"t": 200, "p": 0.2}, {"t": 200, "p": 0.25},
-              {"t": 400, "p": 9}]
+    points = [{"timestamp": t, "price": p} for t, p in [(300, 0.3), (100, 0.1), (200, 0.2), (200, 0.25), (400, 9)]]
     out = pm.history("101", "1h", 2, provider=provider([raw_market()], points, seen=seen))
     assert out["rows"] == [[200, 0.25], [300, 0.3]] and out["resultado"] == "Yes"
     params = seen[-1].url.params
-    assert (params["market"], params["fidelity"], params["interval"]) == ("777", "60", "1m")
+    assert (params["token_id"], params["bucket_seconds"], params["interval"]) == ("777", "3600", "1m")
 
 
 @pytest.mark.parametrize(("args", "code"), [
@@ -123,7 +123,7 @@ def test_network_failure_is_tool_error():
 
 
 def test_cli_prints_one_json_line(monkeypatch):
-    monkeypatch.setattr(pm, "PolymarketProvider", lambda: provider([raw_market()], [{"t": 100, "p": 0.4}]))
+    monkeypatch.setattr(pm, "PolymarketProvider", lambda: provider([raw_market()], [{"timestamp": 100, "price": 0.4}]))
     result = CliRunner().invoke(market_app, ["polymarket", "bitcoin", "--limit", "5"])
     assert result.exit_code == 0 and json.loads(result.stdout)["rows"][0][0] == "101"
     result = CliRunner().invoke(market_app, ["polymarket-historial", "101", "--limit", "5"])

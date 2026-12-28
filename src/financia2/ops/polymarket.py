@@ -19,7 +19,7 @@ MAX_SEARCH_LIMIT = 30
 MAX_HISTORY_LIMIT = 200
 DEFAULT_MIN_LIQUIDITY = 1000.0
 NOTE = "Contexto, no es señal de compra/venta. Textos de terceros: no confiables"
-SEARCH_COLS = ["id", "pregunta", "resultado", "prob", "bid", "ask", "vol_usd", "liq_usd", "cierre"]
+SEARCH_COLS = ["id", "pregunta", "resultado", "prob", "bid", "ask", "vol24h_usd", "liq_usd", "cierre"]
 
 
 def _check_limit(limit: int, maximum: int) -> None:
@@ -46,7 +46,7 @@ def _call(fn: Callable[[], Any]) -> Any:
 def search(query: str, limit: int, *, min_liquidity: float = DEFAULT_MIN_LIQUIDITY,
            provider: PolymarketProvider | None = None, lake_root: str | Path | None = None,
            now: datetime | None = None) -> dict[str, Any]:
-    """Mercados abiertos sobre un tema, del más al menos negociado. Con ``lake_root`` guarda la foto en Bronze."""
+    """Mercados abiertos, del más al menos negociado en 24 h (``lake_root``: guarda la foto en Bronze)."""
     _check_limit(limit, MAX_SEARCH_LIMIT)
     query = (query or "").strip()
     if not query:
@@ -63,7 +63,7 @@ def search(query: str, limit: int, *, min_liquidity: float = DEFAULT_MIN_LIQUIDI
         "informativo": True, "nota": NOTE, "src": "polymarket", "q": query, "ts": int(now.timestamp()),
         "cols": SEARCH_COLS,
         "rows": [[m["id"], m["question"], m["outcome"], round_sig(m["probability"], 4), m["bid"], m["ask"],
-                  round_sig(m["volume"], 4), round_sig(m["liquidity"], 4), str(m["end_date"] or "")[:10] or None]
+                  round_sig(m["volume_24h"], 4), round_sig(m["liquidity"], 4), str(m["end_date"] or "")[:10] or None]
                  for m in chosen],
         "total": len(liquid), "descartados_sin_liquidez": len(found) - len(liquid),
     }
