@@ -20,7 +20,7 @@ Base `config/hardware.yaml` y `config/resource_policy.yaml`; mandan los valores 
 ## C. Instalación
 1. Confirma que es FinancIA2 (`pyproject.toml`).
 2. Sin Python 3.11/3.12 x64: pide autorización para instalarlo desde fuente oficial.
-3. Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows.ps1 -NonInteractive` (añade `-AllowPythonInstall` solo si autorizó Python vía winget; `-InstallAgents`/`-InstallResearchExtras` solo bajo demanda). El usuario también puede usar `INSTALAR_FINANCIA2.bat`. Nunca cambies la ExecutionPolicy global. macOS/Linux: equivalente con las mismas garantías.
+3. Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows.ps1 -NonInteractive` (añade `-AllowPythonInstall` solo si autorizó Python vía winget; `-InstallAgents`/`-InstallResearchExtras` solo bajo demanda). El usuario también puede usar `INSTALAR_FINANCIA2.bat`. Nunca cambies la ExecutionPolicy global. Linux/WSL: `bash scripts/install_linux.sh` (`--allow-python-install` solo si autorizó uv y Python 3.12 en su usuario; `--agents`/`--research` bajo demanda). macOS: sin script; equivalente con las mismas garantías.
 4. Todo en `.venv` del proyecto; extras `providers`, `agents`, `dev` y `speed` (Numba, ~35 MB, opcional; si falla, seguir sin él); nunca `all`. `ml`, `alertas` y `jurado-llm` solo bajo demanda (`jurado-llm` exige además `jury.llm.authorized: true`). Sin PyTorch, CUDA, Docker, WSL2, LEAN, Qlib ni FinRL en el bootstrap.
 5. `.env` solo si no existe (desde `.env.example`); nunca reemplazarlo.
 6. Crea carpetas de datos/logs del proyecto e inicializa DuckDB con la CLI (backup antes de migrar).
