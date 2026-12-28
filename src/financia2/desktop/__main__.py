@@ -51,11 +51,15 @@ def prepare(settings: dict) -> None:
 
 
 def run_task() -> int:
-    from financia2.desktop import auto
+    from financia2.desktop import auto, telegram
     from financia2.ops.factory import is_locked
 
     settings = load_settings()
     config = auto.load_config(settings)
+    try:  # lo que se pidió desde el celular con la app cerrada
+        telegram.poll(settings)
+    except telegram.BotError as exc:
+        log.warning("Telegram: %s", exc)
     if not auto.due(settings, config):
         return 0
     try:
@@ -65,6 +69,7 @@ def run_task() -> int:
             return 0
         raise
     result = auto.run_once(settings, log=log.info)
+    telegram.notify(settings, result)
     for error in result["errors"]:
         log.warning("%s", error)
     return 0 if result["ok"] or result.get("busy") else 1
@@ -115,6 +120,7 @@ def run_window(self_test: Path | None = None) -> int:
     def on_start() -> None:
         if self_test is None:
             threading.Thread(target=api._schedule, name="planificador", daemon=True).start()
+            threading.Thread(target=api._listen, name="telegram", daemon=True).start()
             return
         outcome["code"] = _self_test(window, self_test)
         window.destroy()
