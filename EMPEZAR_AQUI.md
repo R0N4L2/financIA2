@@ -26,6 +26,17 @@ No necesitas abrir PowerShell, instalar Python manualmente, activar entornos, ed
 
 Para empezar, usa la opción A o B de arriba: el instalador de doble clic sigue siendo el camino recomendado. Existe una forma alternativa con contenedores (Kiri o Docker), pensada para configuraciones más técnicas; no la necesitas. Si te interesa, pídele a Claude Code que te la explique: te pedirá permiso antes de instalar nada. Detalles en [`docs/operations/CONTENEDORES.md`](docs/operations/CONTENEDORES.md).
 
+## Abrir la app
+
+Haz doble clic en **`ABRIR_APP.bat`**. Se abre una ventana con cuatro pestañas:
+
+- **Resumen:** cuánto ganan o pierden tus carteras y el simulador, y las señales de ahora.
+- **Señales:** el detalle de cada señal y lo que votó el jurado.
+- **Carteras:** cada cartera por separado. Agrega las tuyas escribiendo qué tienes; no se piden claves.
+- **Automático:** cada cuánto se actualiza, si también lo hace con la app cerrada y si el simulador opera solo.
+
+Todo es simulado: la app no puede enviar órdenes reales. Más detalles en [`docs/operations/APP_ESCRITORIO.md`](docs/operations/APP_ESCRITORIO.md).
+
 ## Ver el dashboard
 
 Haz doble clic en **`ABRIR_DASHBOARD.bat`**. Actualiza las señales con datos públicos de mercado y abre el panel en tu navegador. Es un archivo local: no abre puertos ni envía datos a ningún lado.

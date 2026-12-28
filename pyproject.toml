@@ -30,6 +30,8 @@ dependencies = [
 providers = ["ccxt>=4.4,<5", "yfinance>=0.2.50,<1"]
 agents = ["langgraph>=0.2,<2", "langchain-core>=0.3,<2"]
 ml = ["scikit-learn>=1.5,<2"]
+# App de escritorio (ventana nativa con WebView2; en Windows instala también pythonnet). Sin servidor ni puertos.
+app = ["pywebview>=6.2,<7"]
 speed = ["numba>=0.60,<1"]  # optional JIT kernels; results are identical without it
 # Alertas opcionales (Telegram y más). Sin esto se usa la API HTTP de Telegram directamente.
 alertas = ["apprise>=1.8,<2"]
@@ -49,6 +51,9 @@ financia2 = "financia2.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"financia2.desktop" = ["app.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

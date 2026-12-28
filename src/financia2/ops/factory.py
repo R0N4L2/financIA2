@@ -6,6 +6,8 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+import duckdb
+
 from financia2.ops import alpaca_http
 from financia2.ops.brokers.base import Broker
 from financia2.ops.output import ToolError
@@ -14,13 +16,22 @@ from financia2.storage.duckdb_store import DuckDBStore
 BACKENDS = ("auto", "local", "alpaca_paper", "ccxt_testnet")
 
 
+def is_locked(exc: BaseException) -> bool:
+    """¿El error se debe a que otro proceso tiene abierta la base? (los textos cambian según el sistema)."""
+    if isinstance(exc, ToolError):
+        return exc.code == "DB_LOCKED"
+    text = str(exc).lower()
+    return isinstance(exc, duckdb.IOException) and any(
+        hint in text for hint in ("lock", "being used by another process", "already open"))
+
+
 def open_store(settings: Mapping[str, Any]) -> DuckDBStore:
     storage = settings["storage"]
     try:
         return DuckDBStore(storage["duckdb_path"], storage.get("duckdb_memory_limit", "3GB"),
                            int(storage.get("duckdb_threads", 4)))
     except Exception as exc:  # p. ej. otro proceso tiene la base abierta (Windows bloquea el archivo)
-        if "lock" in str(exc).lower():
+        if is_locked(exc):
             raise ToolError("DB_LOCKED", "DuckDB está abierta por otro proceso; reintenta en un momento") from exc
         raise
 
