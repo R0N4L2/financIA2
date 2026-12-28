@@ -270,7 +270,8 @@ def dashboard_page(data: Mapping[str, Any]) -> bytes:
     wallets = ""
     for w in data["wallets"]:
         rows = "".join(f'<tr><td><strong>{fmt._e(p["asset"])}</strong></td><td class="num">{_money(p["value"])}</td>'
-                       f'<td class="num" style="white-space:normal">{_gain(p["pnl"], p["pnl_pct"])}</td></tr>' for p in w["positions"])
+                       f'<td class="num" style="white-space:normal">'
+                       f'{_gain(p["pnl"], p["pnl_pct"])}</td></tr>' for p in w["positions"])
         table = ('<div class="table-wrap"><table><thead><tr><th scope="col">Activo</th>'
                  f'<th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead>'
                  f'<tbody>{rows}</tbody></table></div>'
