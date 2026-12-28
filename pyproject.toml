@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Plataforma cuantitativa con Polars, Parquet, DuckDB, RAG y paper trading"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
-license = {text = "Proprietary / personal project"}
+license = "LicenseRef-Proprietary"
 dependencies = [
   "duckdb>=1.2,<2",
   "polars>=1.21,<2",

@@ -54,6 +54,22 @@ jobs:
           $r | Format-List project, status, hardware_profile, python_version, tests, real_trading_enabled
           if ($r.real_trading_enabled) { throw 'real trading must stay disabled' }
 
+  linux-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalador de Linux
+        run: bash scripts/install_linux.sh < /dev/null
+      - name: Segunda ejecución (idempotencia, sin borrar datos)
+        run: bash scripts/install_linux.sh --skip-tests < /dev/null
+      - name: Informe de instalación
+        run: |
+          python -m json.tool data/runtime/installation_report.json
+          python -c "import json; assert json.load(open('data/runtime/installation_report.json'))['real_trading_enabled'] is False"
+
   senales-datos-reales:
     # Prueba con datos públicos reales. Las APIs externas pueden fallar o bloquear IPs de CI,
     # así que este job informa pero no bloquea el PR.

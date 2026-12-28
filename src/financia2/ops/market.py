@@ -294,6 +294,9 @@ def query(sql: str, limit: int, *, lake_root: str | Path, duckdb_path: str | Pat
     lake = Path(lake_root).resolve()
     conn = duckdb.connect(":memory:")
     try:
+        # UTC fijo: si no, TIMESTAMPTZ sale en la zona horaria del PC. Va con SET y no en config= porque al
+        # conectar aún no está cargada la extensión ICU incluida y DuckDB intentaría descargarla (falla sin red).
+        conn.execute("SET TimeZone='UTC'")
         views: list[str] = []
         for view, layer in (("ohlcv", "silver"), ("gold", "gold")):
             folder = lake / layer

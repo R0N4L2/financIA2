@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -173,6 +176,15 @@ def test_query_returns_rows_and_truncation(lake):
     assert out["rows"][0][2] == "BTC/USDT"
     full = mk.query("select count(*) AS n from ohlcv", 10, lake_root=lake)
     assert full == {"cols": ["n"], "rows": [[5]], "n": 1, "truncated": False}
+
+
+def test_query_timestamps_are_utc_in_any_pc_timezone(lake, tmp_path):
+    # Proceso aparte: DuckDB fija la zona al arrancar. HOME vacío: no debe depender de extensiones descargadas.
+    code = ("import sys; from financia2.ops import market as mk; "
+            "print(mk.query('SELECT min(timestamp) AS t FROM ohlcv', 1, lake_root=sys.argv[1])['rows'][0][0])")
+    env = {**os.environ, "TZ": "America/Argentina/Buenos_Aires", "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    out = subprocess.run([sys.executable, "-c", code, str(lake)], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.startswith("2024-01-01T00:00:00")
 
 
 @pytest.mark.parametrize("sql", [
