@@ -38,3 +38,22 @@ precios. Con la app abierta se ejecuta al tocar (cada 6 h por defecto) y refresc
   orden. En la práctica, el simulador automático solo opera cripto.
 
 Ajustes en `data/runtime/app_ajustes.json`, último resultado en `app_ultima_ejecucion.json` y errores en `logs/app.log`.
+
+## Telegram en el celular (solo para ver)
+
+`desktop/telegram.py`. El usuario crea su propio bot con @BotFather y escribe la clave en la app, que la comprueba y la
+guarda en `.env` (`TELEGRAM_BOT_TOKEN`). Después muestra un código de 8 dígitos, válido 15 minutos y 10 intentos; el
+chat privado que lo escribe queda vinculado (`TELEGRAM_CHAT_ID`). Los demás chats no reciben respuesta.
+
+- **Botones:** Resumen, Señales, Carteras y Dashboard completo (un archivo HTML sin red ni JavaScript).
+- **Avisos:** un resumen tras cada análisis. Suena solo si cambió alguna señal; si el análisis falla, avisa una vez.
+- **No opera:** los mensajes se comparan con una lista fija de consultas. No hay órdenes, pausas ni ajustes por Telegram.
+- **Cuándo contesta:** al momento con la app abierta. Cerrada, en menos de una hora si está activo «También con la app
+  cerrada». Con el computador apagado no contesta; Telegram guarda los mensajes pendientes hasta 24 horas.
+- **Privacidad:** señales e importes pasan por los servidores de Telegram, y los chats con bots no tienen cifrado de
+  extremo a extremo. «Mostrar mis carteras en Telegram» permite excluir las carteras anotadas a mano.
+- **Sin puertos:** el equipo consulta `api.telegram.org`; nada entra desde Internet.
+- «Desconectar» borra la clave y el chat de `.env`. Para anular la clave del todo, usa `/revoke` en @BotFather.
+
+Con Telegram conectado también llegan los avisos de cada orden simulada (`agent_trading.alerts`).
+Estado sin la clave en `data/runtime/telegram.json`.

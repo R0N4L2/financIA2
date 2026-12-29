@@ -16,7 +16,7 @@ from typing import Any
 from financia2.config import PROJECT_ROOT
 from financia2.dashboard.data import load_dashboard_data
 from financia2.dashboard.render import render_signal_card
-from financia2.desktop import auto, portfolio, windows_task
+from financia2.desktop import auto, portfolio, telegram, windows_task
 from financia2.ops import audit
 from financia2.ops.factory import is_locked, open_store
 from financia2.ops.gate import AgentConfig, clear_halt, halt_status, set_halt
@@ -54,6 +54,7 @@ class Api:
         self._version = 0
         self._prices_at = 0.0
         self._task_installed: bool | None = None
+        self._bot_error: str | None = None
 
     # --- lectura -------------------------------------------------------------------------
     @_safe
@@ -87,7 +88,7 @@ class Api:
                 "last_run": auto.last_run(settings), "next_run": planned.isoformat() if planned else None,
                 "halt": halt_status(cfg), "live_blocked": live_requests(settings),
                 "task": {"supported": windows_task.supported(), "installed": self._task_installed},
-                "brokers": brokers}
+                "brokers": brokers, "telegram": {**telegram.status(settings), "error": self._bot_error}}
 
     # --- trabajos en segundo plano ----------------------------------------------------------
     def _start(self, name: str, work: Callable[[], Any]) -> bool:
@@ -116,7 +117,8 @@ class Api:
         self._messages += [f"Sin precio nuevo · {e}" for e in errors[:3]]
 
     def _run(self) -> None:
-        self._runner(self._settings, log=self._messages.append)
+        result = self._runner(self._settings, log=self._messages.append)
+        telegram.notify(self._settings, result or {})
         self._prices_at = time.monotonic()
 
     @_safe
@@ -143,6 +145,23 @@ class Api:
             except Exception:
                 log.exception("Falló el planificador")
             self._stop.wait(TICK_SECONDS)
+
+    def _listen(self) -> None:
+        """Contesta los mensajes de Telegram mientras la app está abierta."""
+        while not self._stop.is_set():
+            pause, error = 2.0, None
+            try:
+                if telegram.poll(self._settings, wait=25):
+                    self._version += 1
+            except telegram.BotError as exc:
+                pause, error = 30.0, str(exc)
+            except Exception:
+                log.exception("Falló la escucha de Telegram")
+                pause = 60.0
+            if error != self._bot_error:
+                self._bot_error = error
+                self._version += 1
+            self._stop.wait(pause)
 
     # --- cambios pedidos por el usuario ---------------------------------------------------------
     @_safe
@@ -192,4 +211,28 @@ class Api:
         cfg = AgentConfig.from_settings(self._settings)
         audit.append(cfg.trades_log, "resume", {"was_halted": clear_halt(cfg)})
         self._version += 1
+        return {}
+
+    @_safe
+    def telegram_conectar(self, token: str) -> dict[str, Any]:
+        telegram.connect(self._settings, token)
+        self._bot_error = None
+        self._version += 1
+        return {"telegram": telegram.status(self._settings)}
+
+    @_safe
+    def telegram_desconectar(self) -> dict[str, Any]:
+        telegram.disconnect(self._settings)
+        self._version += 1
+        return {}
+
+    @_safe
+    def telegram_carteras(self, active: bool) -> dict[str, Any]:
+        telegram.show_wallets(self._settings, active)
+        self._version += 1
+        return {}
+
+    @_safe
+    def telegram_probar(self) -> dict[str, Any]:
+        telegram.send_now(self._settings)
         return {}

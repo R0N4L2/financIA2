@@ -247,6 +247,7 @@ function viewAuto(d) {
       setting("Operar solo en el simulador", "Compra y vende con dinero ficticio siguiendo las señales validadas y los límites de riesgo.", toggle("Operar solo en el simulador", c.simulate, () => save({simulate: !c.simulate}))),
       setting(d.halt ? "Compras en pausa" : "Pausar compras", d.halt ? `Desde ${when(d.halt.since)}. ${d.halt.reason || ""}` : "Detiene todas las compras simuladas. Las ventas siguen permitidas.",
         h("button", {onclick: () => act(d.halt ? "reanudar" : "pausar")}, d.halt ? "Reanudar compras" : "Pausar compras"))),
+    telegramCard(d, setting, toggle),
     h("section", {class: "card"}, h("h2", {}, "Activos que se analizan"), h("div", {class: "checks"}, checks)),
     h("section", {class: "card"}, h("h2", {}, "Última ejecución"), last.finished_at ? [
       h("p", {}, `${when(last.finished_at)}: ${last.signals} ${last.signals === 1 ? "señal calculada" : "señales calculadas"}.`),
@@ -255,7 +256,47 @@ function viewAuto(d) {
       : h("p", {class: "empty"}, "Todavía no se ha ejecutado."))];
 }
 
+function telegramCard(d, setting, toggle) {
+  const t = d.telegram;
+  return h("section", {class: "card"}, h("h2", {}, "Ver en el celular con Telegram"),
+    t.error ? h("p", {class: "warn"}, t.error) : null,
+    t.phase !== "conectado" ? setting(t.phase === "esperando" ? "Falta un paso en el celular" : "Conectar Telegram",
+        "Mira tus señales y carteras desde el celular. Solo para ver: desde Telegram no se puede operar.",
+        h("button", {onclick: () => telegramDialog(t.phase === "esperando" ? t : null)}, t.phase === "esperando" ? "Ver el código" : "Conectar"))
+    : [setting(`Conectado con @${t.bot || "tu bot"}`, d.task.installed ? "Con la app abierta contesta al momento; cerrada, en menos de una hora si el computador está encendido."
+          : "Contesta con la app abierta. Para que también lo haga cerrada, activa «También con la app cerrada».",
+        h("div", {class: "row"}, h("button", {onclick: async () => { const r = await call("telegram_probar"); toast(r.ok ? "Enviado a tu celular" : r.error); }}, "Enviar resumen"),
+          h("button", {onclick: () => act("telegram_desconectar")}, "Desconectar"))),
+      setting("Mostrar mis carteras en Telegram", "Los importes que anotaste pasan por los servidores de Telegram. Apágalo para enviar solo señales y simulador.",
+        toggle("Mostrar mis carteras en Telegram", t.wallets, () => act("telegram_carteras", !t.wallets)))]);
+}
+
 /* ---- diálogos ---- */
+function telegramDialog(t) {
+  if (t) {
+    S.pairing = true;
+    $("dialog").replaceChildren(h("h2", {}, "Ahora, en tu celular"),
+      h("ol", {}, h("li", {}, "Abre Telegram y busca ", h("strong", {}, "@" + t.bot), "."), h("li", {}, "Pulsa Iniciar."), h("li", {}, "Escríbele este código:")),
+      h("p", {class: "big", style: "text-align:center;letter-spacing:.12em"}, t.code),
+      h("p", {class: "muted small", role: "status"}, "Esta ventana se cerrará sola al conectar. El código dura 15 minutos y vincula solo tu celular."),
+      h("button", {onclick: closeDialog}, "Cerrar"));
+  } else {
+    const key = h("input", {id: "t-key", type: "password", autocomplete: "off", spellcheck: "false", style: "width:100%"}), error = h("p", {class: "error", role: "alert"});
+    const send = h("button", {class: "main", type: "submit"}, "Continuar");
+    $("dialog").replaceChildren(h("form", {onsubmit: async e => {
+      e.preventDefault(); error.textContent = ""; send.disabled = true;
+      const r = await call("telegram_conectar", key.value); send.disabled = false;
+      if (!r.ok) { error.textContent = r.error; return; }
+      await refresh(); telegramDialog(r.telegram);
+    }}, h("h2", {}, "Conectar Telegram"),
+      h("ol", {}, h("li", {}, "En Telegram busca ", h("strong", {}, "@BotFather"), " (el que tiene la marca azul) y escríbele /newbot."),
+        h("li", {}, "Ponle el nombre que quieras y un usuario que termine en «bot»."), h("li", {}, "Te dará una clave larga. Escríbela o pégala aquí:")),
+      h("label", {for: "t-key"}, "Clave del bot"), key,
+      h("p", {class: "muted small"}, "Se guarda solo en este computador. No la compartas ni la envíes por chat. Es más fácil copiarla si abres Telegram en este computador."), error,
+      h("div", {class: "row"}, send, h("button", {type: "button", onclick: closeDialog}, "Cancelar"))));
+  }
+  if (!$("dialog").open) $("dialog").showModal();
+}
 function closeDialog() { $("dialog").close(); }
 function removeDialog(w) {
   $("dialog").replaceChildren(h("h2", {}, `¿Quitar «${w.name}»?`), h("p", {}, "Dejará de aparecer en la app. No afecta a tu cuenta real."),
@@ -315,7 +356,9 @@ function status(p) {
 async function refresh() {
   const d = await call("estado");
   if (!d.ok) { if (!S.data) $("view").replaceChildren(h("p", {class: "empty"}, d.error)); return false; }
-  S.data = d; render(); return true;
+  S.data = d; render();
+  if (S.pairing && d.telegram.phase === "conectado") { S.pairing = false; closeDialog(); toast("Tu celular quedó conectado"); }
+  return true;
 }
 async function poll() {
   const p = await call("progreso");
@@ -330,6 +373,7 @@ async function poll() {
 window.addEventListener("error", e => document.body.dataset.error = e.message);
 window.addEventListener("unhandledrejection", e => document.body.dataset.error = String(e.reason));
 $("run").addEventListener("click", async () => { $("run").disabled = true; await call("analizar"); S.version = null; });
+$("dialog").addEventListener("close", () => S.pairing = false);
 render();
 if (window.pywebview && window.pywebview.api && window.pywebview.api.progreso) poll(); else window.addEventListener("pywebviewready", poll, {once: true});
 </script>

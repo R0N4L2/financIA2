@@ -37,6 +37,12 @@ Haz doble clic en **`ABRIR_APP.bat`**. Se abre una ventana con cuatro pestañas:
 
 Todo es simulado: la app no puede enviar órdenes reales. Más detalles en [`docs/operations/APP_ESCRITORIO.md`](docs/operations/APP_ESCRITORIO.md).
 
+### Verla en el celular con Telegram
+
+En la app, abre **Automático** y pulsa **Conectar** en «Ver en el celular con Telegram». La app te guía: creas un bot
+gratuito con @BotFather, escribes su clave en la app y mandas un código desde tu celular. Es solo para ver, y el
+computador tiene que estar encendido.
+
 ## Ver el dashboard
 
 Haz doble clic en **`ABRIR_DASHBOARD.bat`**. Actualiza las señales con datos públicos de mercado y abre el panel en tu navegador. Es un archivo local: no abre puertos ni envía datos a ningún lado.
