@@ -122,6 +122,14 @@ jobs:
       - name: Resumen intradía informativo (30m + 5m)
         if: always()
         run: financia2 market resumen --market crypto BTC/USDT --tf 30m --tf 5m --limit 100 --exchange coinbase
+      - name: Polymarket (probabilidades de eventos, solo lectura)
+        if: always()
+        run: |
+          financia2 market polymarket bitcoin --limit 10 --guardar | tee poly.json
+          python scripts/agente/verificar_salida.py --max-tokens 1000 < poly.json
+          id=$(python -c "import json; print(json.load(open('poly.json'))['rows'][0][0])")
+          financia2 market polymarket-historial "$id" --limit 20 | tee hist.json
+          python scripts/agente/verificar_salida.py --max-tokens 500 < hist.json
       - name: Control de riesgo con cotización real (sin señal validada debe rechazar la compra)
         if: always()
         env:
